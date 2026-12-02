@@ -155,3 +155,21 @@ describe('uprightRegion - samme zoom, uanset hvordan kortet er drejet', () => {
     expect(uprightRegion(box, 45, 0)).toBe(box);
   });
 });
+
+describe('bearingDegrees - kompasretning mellem to punkter', () => {
+  const { bearingDegrees } = require('../utils/geo');
+  const here = { latitude: 46.1, longitude: 7.2 };
+
+  test('nord, øst, syd og vest', () => {
+    expect(bearingDegrees(here, { latitude: 46.2, longitude: 7.2 })).toBeCloseTo(0, 3);
+    expect(bearingDegrees(here, { latitude: 46.1, longitude: 7.3 })).toBeCloseTo(90, 0);
+    expect(bearingDegrees(here, { latitude: 46.0, longitude: 7.2 })).toBeCloseTo(180, 3);
+    expect(bearingDegrees(here, { latitude: 46.1, longitude: 7.1 })).toBeCloseTo(270, 0);
+  });
+
+  test('altid mellem 0 og 360', () => {
+    const bearing = bearingDegrees(here, { latitude: 46.2, longitude: 7.1 });
+    expect(bearing).toBeGreaterThan(270);
+    expect(bearing).toBeLessThan(360);
+  });
+});

@@ -42,6 +42,7 @@ import { groupCoordinates } from '../utils/pisteGroups';
 import { search } from '../utils/search';
 import { isOpenNow } from '../utils/openingHours';
 import { friendPhoto } from '../utils/photos';
+import { useFacing } from '../utils/useFacing';
 import { PlaceThumb, Avatar } from '../components/Photos';
 import {
   distanceMeters,
@@ -330,6 +331,61 @@ function MapCard({ icon, iconColor, image, title, subtitle, accent, onClose, clo
   );
 }
 
+// Brugerens egen position: en blå prik - og, når vi kender retningen, en
+// kegle, der viser, hvilken vej brugeren kigger (som i Google Maps).
+//
+// Keglens vinkel på skærmen er kompasretningen minus kortets egen drejning.
+// Begge ændrer sig ofte (kompasset mange gange i sekundet), så de ligger
+// ikke i kortskærmens state: denne lille komponent lytter selv og tegner kun
+// sig selv om. En animation inde i markøren blev ikke tegnet om af kortet.
+function YouMarker({ coordinate, facing, mapTurn, mapHeading }) {
+  const angles = useRef({ user: facing.latest.current, map: mapHeading });
+  const [turn, setTurn] = useState(() => Math.round(angles.current.user - angles.current.map));
+  useEffect(() => {
+    const update = () => setTurn(Math.round(angles.current.user - angles.current.map));
+    angles.current = { user: facing.latest.current, map: mapHeading };
+    update();
+    const userId = facing.value.addListener(({ value }) => {
+      angles.current.user = value;
+      update();
+    });
+    const mapId = mapTurn.addListener(({ value }) => {
+      angles.current.map = value;
+      update();
+    });
+    return () => {
+      facing.value.removeListener(userId);
+      mapTurn.removeListener(mapId);
+    };
+  }, [facing.value, facing.latest, mapTurn, mapHeading]);
+
+  return (
+    <Marker
+      coordinate={coordinate}
+      anchor={{ x: 0.5, y: 0.5 }}
+      zIndex={40}
+      // Keglen drejer, så markøren skal tegnes om løbende (på Android er en
+      // markør ellers et stillbillede). Uden kegle tegnes den én gang.
+      tracksViewChanges={facing.shown}
+      tappable={false}
+      accessibilityLabel="Your location"
+    >
+      {facing.shown ? (
+        <View style={styles.youFacing} collapsable={false} pointerEvents="none">
+          <View style={[styles.youBeamBox, { transform: [{ rotate: `${turn}deg` }] }]}>
+            <View style={styles.youBeam} />
+          </View>
+          <View style={styles.youDot} />
+        </View>
+      ) : (
+        <View style={styles.youHalo} collapsable={false}>
+          <View style={styles.youDot} />
+        </View>
+      )}
+    </Marker>
+  );
+}
+
 // En ven på kortet: profilbilledet i en cirkel med hvid kant (forbogstavet,
 // hvis vennen ikke har et billede).
 //
@@ -500,7 +556,7 @@ export default function MapScreen({ navigation, route }) {
   const searchInput = useRef(null);
   // Tidspunktet for sidste tryk på en markør/linje - se onMapPress.
   const lastOverlayPress = useRef(0);
-  const { permission, location, locate, requestLocation } = useLocation();
+  const { permission, location, locate, requestLocation, demoHeading } = useLocation();
   const { activeRoute, clearRoute } = useRoute();
   const { savedPlaces, isSaved, toggleSave } = useSavedPlaces();
 
@@ -567,6 +623,10 @@ export default function MapScreen({ navigation, route }) {
     setRegion(upright);
     setViewBox(next);
   };
+  // Hvilken vej brugeren kigger (telefonens kompas - eller ned ad pisten for
+  // demo-placeringen). Keglen på den blå prik drejes med kompasset minus
+  // kortets egen drejning, så den også passer, når kortet er drejet.
+  const facing = useFacing({ active: isFocused, retryKey: permission, fallback: demoHeading });
   const faceNorth = () => {
     needle.setValue(0);
     setHeading(0);
@@ -779,6 +839,13 @@ export default function MapScreen({ navigation, route }) {
         { text: 'Close', style: 'cancel' },
       ]
     );
+
+  // Fra rækken af portrætter nederst: vis vennen og deres info-kort.
+  const showFriend = (friend) => {
+    setLegendOpen(false);
+    setSelected({ kind: 'friend', item: friend });
+    moveTo(regionAround(friend));
+  };
 
   const goToMyLocation = async () => {
     if (locating) return;
@@ -1533,21 +1600,9 @@ export default function MapScreen({ navigation, route }) {
           {/* Brugeren selv. Telefonens egen blå prik ligger UNDER appens
               markører og forsvandt bag et toilet- eller café-ikon, lige når
               man stod ved liften. Vores egen ligger øverst. Den vises også
-              for demo-placeringen (context/LocationContext.js). */}
-          {location ? (
-            <Marker
-              coordinate={location}
-              anchor={{ x: 0.5, y: 0.5 }}
-              zIndex={40}
-              tracksViewChanges={false}
-              tappable={false}
-              accessibilityLabel="Your location"
-            >
-              <View style={styles.youHalo} collapsable={false}>
-                <View style={styles.youDot} />
-              </View>
-            </Marker>
-          ) : null}
+              for demo-placeringen (context/LocationContext.js). Kender vi
+              retningen, viser en kegle, hvilken vej brugeren kigger. */}
+          {location ? <YouMarker coordinate={location} facing={facing} mapTurn={needle} mapHeading={heading} /> : null}
 
           {/* Rutens start og mål */}
           {activeRoute && activeRoute.coordinates.length > 1 && (
@@ -1746,6 +1801,37 @@ export default function MapScreen({ navigation, route }) {
         {/* Nederst: knapper til højre, info-kort under dem */}
         {!searching ? (
           <View style={styles.mapBottom} pointerEvents="box-none">
+            <View style={styles.mapBottomRow} pointerEvents="box-none">
+            {/* Vennerne som en række portrætter: et tryk flyver hen til vennen
+                og åbner deres info-kort, så man ikke skal lede på kortet. */}
+            {active.friends && friends.length > 0 ? (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                keyboardShouldPersistTaps="handled"
+                style={[styles.friendStrip, !selected && !activeRoute && styles.friendStripLow]}
+                contentContainerStyle={styles.friendStripContent}
+              >
+                {friends.map((friend) => {
+                  const on = selected?.kind === 'friend' && selected.item.id === friend.id;
+                  return (
+                    <TouchableOpacity
+                      key={friend.id}
+                      style={[styles.friendChip, on && styles.friendChipOn]}
+                      onPress={() => showFriend(friend)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                      accessibilityLabel={`Show ${friend.name} on the map${friend.online ? '' : ', offline'}`}
+                    >
+                      <Avatar friend={friend} size={40} style={!friend.online && styles.dimmed} />
+                      {friend.online ? <View style={styles.friendChipDot} /> : null}
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            ) : (
+              <View style={styles.friendStrip} pointerEvents="none" />
+            )}
             <View style={styles.mapButtons} pointerEvents="box-none">
               {/* Kompas: kun når kortet er drejet. Den røde spids peger mod nord. */}
               {heading !== 0 ? (
@@ -1811,6 +1897,7 @@ export default function MapScreen({ navigation, route }) {
                   <Ionicons name="locate" size={24} color={colors.primary} />
                 )}
               </TouchableOpacity>
+            </View>
             </View>
 
             {renderSelectedCard()}

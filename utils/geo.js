@@ -92,3 +92,13 @@ export function regionAspect(region) {
   const shrink = Math.cos(toRad(region.latitude)) || 1;
   return region.latitudeDelta / (region.longitudeDelta * shrink);
 }
+
+// Kompasretningen fra et punkt til et andet i grader (0 = nord, 90 = øst).
+export function bearingDegrees(from, to) {
+  const lat1 = toRad(from.latitude);
+  const lat2 = toRad(to.latitude);
+  const dLon = toRad(to.longitude - from.longitude);
+  const y = Math.sin(dLon) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}

@@ -1135,8 +1135,52 @@ export const styles = StyleSheet.create({
     right: 12,
     bottom: 12,
   },
+  // Nederste række: vennernes portrætter til venstre, knapperne til højre.
+  mapBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+  },
   mapButtons: {
     alignSelf: 'flex-end',
+  },
+  friendStrip: {
+    flex: 1,
+    marginRight: 10,
+    // Skyggerne skal have plads uden at blive klippet af.
+    marginLeft: -6,
+  },
+  // Uden et info-kort under sig løftes rækken fri af kortets logo i hjørnet.
+  friendStripLow: {
+    marginBottom: 24,
+  },
+  friendStripContent: {
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
+  friendChip: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 8,
+    ...floatShadow,
+  },
+  friendChipOn: {
+    backgroundColor: colors.primary,
+  },
+  friendChipDot: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: colors.open,
+    borderWidth: 2,
+    borderColor: colors.white,
   },
   mapButton: {
     width: 48,
@@ -1473,6 +1517,36 @@ export const styles = StyleSheet.create({
     backgroundColor: 'rgba(21,101,192,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  // Med retning: en større, lys cirkel med en mørkere kegle i den retning,
+  // brugeren kigger. Keglen er en trekant med spidsen i midten; cirklen
+  // klipper den til, så yderkanten bliver rund.
+  youFacing: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: 'rgba(21,101,192,0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  youBeamBox: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    width: 72,
+    height: 72,
+    alignItems: 'center',
+  },
+  youBeam: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 22,
+    borderRightWidth: 22,
+    borderTopWidth: 36,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: 'rgba(21,101,192,0.5)',
   },
   youDot: {
     width: 18,

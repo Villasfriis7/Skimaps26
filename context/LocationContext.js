@@ -20,6 +20,9 @@ import { distanceMeters } from '../utils/geo';
 // i utils/resortModel.js). Den rigtige position vinder altid, når brugeren
 // faktisk står i området, og demo-placeringen kan slås fra under Profile.
 //   demo:               true, når `location` er demo-placeringen
+//   demoHeading:        retningen ned ad pisten (grader) for demo-placeringen,
+//                       ellers null - kortet bruger den, når telefonens
+//                       kompas ikke kan læses (utils/useFacing.js)
 //   demoLocationOn:     indstillingen (gemmes på telefonen, slået til fra start)
 //   setDemoLocationOn() skifter den
 const LocationContext = createContext(null);
@@ -67,6 +70,7 @@ export function LocationProvider({ children }) {
   );
   const demo = demoApplies(gps);
   const location = demo ? demoPoint : gps;
+  const demoHeading = demo && Number.isFinite(model.demoLocation?.heading) ? model.demoLocation.heading : null;
 
   // Ved opstart: spørg IKKE brugeren om noget endnu - tjek bare, om vi
   // allerede har lov fra en tidligere session, og brug i så fald sidst kendte
@@ -162,8 +166,8 @@ export function LocationProvider({ children }) {
   const requestLocation = useCallback(async () => (await locate()).point, [locate]);
 
   const value = useMemo(
-    () => ({ permission, location, requestLocation, locate, demo, demoLocationOn, setDemoLocationOn }),
-    [permission, location, requestLocation, locate, demo, demoLocationOn, setDemoLocationOn]
+    () => ({ permission, location, requestLocation, locate, demo, demoHeading, demoLocationOn, setDemoLocationOn }),
+    [permission, location, requestLocation, locate, demo, demoHeading, demoLocationOn, setDemoLocationOn]
   );
 
   return <LocationContext.Provider value={value}>{children}</LocationContext.Provider>;

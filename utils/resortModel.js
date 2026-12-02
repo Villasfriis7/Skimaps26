@@ -2,7 +2,7 @@ import { buildGraph } from './routing';
 import { buildPisteGroups } from './pisteGroups';
 import { cleanPisteName, pisteKind } from './pistes';
 import { placeCategory } from './places';
-import { distanceMeters, lineLengthMeters } from './geo';
+import { distanceMeters, lineLengthMeters, bearingDegrees } from './geo';
 
 // ALT, APPEN VED OM DET VALGTE SKIOMRÅDE
 //
@@ -106,15 +106,23 @@ function pickDemoLocation(pistes, near) {
     if (pisteKind(piste) !== 'downhill') continue;
     const ease = DEMO_EASE.indexOf(piste.difficulty === 'novice' ? 'easy' : piste.difficulty);
     if (ease < 0 || lineLengthMeters(piste.coordinates) < DEMO_MIN_PISTE_M) continue;
-    const point = piste.coordinates[Math.floor((piste.coordinates.length * 2) / 3)];
+    const index = Math.floor((piste.coordinates.length * 2) / 3);
+    const point = piste.coordinates[index];
     const score =
       (near ? distanceMeters(point, near) : 0) +
       ease * DEMO_HARDER_M +
       (cleanPisteName(piste.name) ? 0 : DEMO_UNNAMED_M);
-    if (!best || score < best.score) best = { score, point, piste };
+    if (!best || score < best.score) best = { score, point, piste, index };
   }
   if (!best) return null;
-  return { latitude: best.point.latitude, longitude: best.point.longitude, piste: best.piste };
+  // Hvilken vej kigger man? Ned ad pisten: OpenStreetMap tegner pister i
+  // køreretningen, så det er retningen mod pistens næste punkt.
+  const line = best.piste.coordinates;
+  const heading =
+    best.index + 1 < line.length
+      ? bearingDegrees(best.point, line[best.index + 1])
+      : bearingDegrees(line[best.index - 1], best.point);
+  return { latitude: best.point.latitude, longitude: best.point.longitude, piste: best.piste, heading };
 }
 
 // VEJR OPPE PÅ BJERGET

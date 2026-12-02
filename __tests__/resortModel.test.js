@@ -379,6 +379,9 @@ describe.each(bundledResorts.map((item) => [item.name, item]))('indbygget områd
     expect(['novice', 'easy', 'intermediate']).toContain(demo.piste.difficulty);
     expect(demo.piste.coordinates.some((point) => distanceMeters(point, demo) < 1)).toBe(true);
     expect(distanceMeters(demo, resort.region)).toBeLessThan(30000);
+    // Retningen (keglen på den blå prik) peger ned ad pisten.
+    expect(demo.heading).toBeGreaterThanOrEqual(0);
+    expect(demo.heading).toBeLessThan(360);
 
     const graph = model.getGraph();
     expect(isOnNetwork(graph, demo)).toBe(true);
