@@ -1856,13 +1856,15 @@ export default function MapScreen({ navigation, route }) {
           <View style={styles.mapBottom} pointerEvents="box-none">
             <View style={styles.mapBottomRow} pointerEvents="box-none">
             {/* Vennerne som en række portrætter: et tryk flyver hen til vennen
-                og åbner deres info-kort, så man ikke skal lede på kortet. */}
-            {active.friends && friends.length > 0 ? (
+                og åbner deres info-kort, så man ikke skal lede på kortet.
+                Rækken er væk, mens en rute er i gang - så er det ruten, der
+                skal have pladsen. */}
+            {active.friends && friends.length > 0 && !activeRoute ? (
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
-                style={[styles.friendStrip, !selected && !activeRoute && styles.friendStripLow]}
+                style={[styles.friendStrip, !selected && styles.friendStripLow]}
                 contentContainerStyle={styles.friendStripContent}
               >
                 {friends.map((friend) => {
@@ -1953,9 +1955,13 @@ export default function MapScreen({ navigation, route }) {
             </View>
             </View>
 
+            {/* Kun ét kort ad gangen. Vælger man noget, mens en rute er i gang,
+                viser kortet det valgte; ruten er stadig tegnet på kortet, og
+                rutekortet kommer tilbage, når det valgte lukkes. Før stod de
+                to kort oven på hinanden og dækkede det meste af kortet. */}
             {renderSelectedCard()}
 
-            {activeRoute && (
+            {activeRoute && !selected && (
               <MapCard
                 icon="navigate"
                 iconColor={colors.route}
