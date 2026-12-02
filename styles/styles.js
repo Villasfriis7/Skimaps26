@@ -1149,6 +1149,23 @@ export const styles = StyleSheet.create({
     // Skyggerne skal have plads uden at blive klippet af.
     marginLeft: -6,
   },
+  // "Re-centre" under navigation, når brugeren har flyttet kortet væk.
+  recentre: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    minHeight: 44,
+    marginLeft: 6,
+    paddingHorizontal: 16,
+    borderRadius: 22,
+    backgroundColor: colors.primary,
+    ...floatShadow,
+  },
+  recentreText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.white,
+  },
   // Uden et info-kort under sig løftes rækken fri af kortets logo i hjørnet.
   friendStripLow: {
     marginBottom: 24,

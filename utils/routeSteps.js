@@ -1,4 +1,4 @@
-import { distanceMeters, formatDistance } from './geo';
+import { distanceMeters, formatDistance, bearingDegrees } from './geo';
 import { difficultyLabel, liftTypeLabels, pisteColor, shortDifficulty } from './pistes';
 
 // Ét trin i en rute som tekst + ikon. Bruges både af trin-listen
@@ -124,4 +124,43 @@ export function routeProgress(route, location, previousIndex = 0) {
   let remainingSeconds = steps[index].seconds * (1 - hits[index].done);
   for (let i = index + 1; i < steps.length; i++) remainingSeconds += steps[i].seconds;
   return { index, onRoute: true, arrived: false, remainingSeconds, offBy: hits[index].meters };
+}
+
+// HVILKEN VEJ GÅR RUTEN HERFRA?
+//
+// Når kortet følger brugeren på en rute, drejes det, så ruten peger opad -
+// som en bil-GPS. Retningen er kompasretningen (grader, 0 = nord) fra det
+// punkt på ruten, der ligger nærmest brugeren, hen til et punkt et stykke
+// længere fremme. Der kigges 120 m frem og ikke kun til næste punkt:
+// OpenStreetMaps linjer har mange små knæk, og kortet skal ikke rykke rundt
+// for hvert af dem. Returnerer null, hvis ruten ikke har en linje.
+export function routeHeading(route, location, lookAheadMeters = 120) {
+  const line = route?.coordinates || [];
+  if (line.length < 2) return null;
+  let nearest = 0;
+  if (location) {
+    let best = Infinity;
+    line.forEach((point, index) => {
+      const meters = distanceMeters(location, point);
+      if (meters < best) {
+        best = meters;
+        nearest = index;
+      }
+    });
+  }
+  let ahead = nearest;
+  let travelled = 0;
+  while (ahead < line.length - 1 && travelled < lookAheadMeters) {
+    travelled += distanceMeters(line[ahead], line[ahead + 1]);
+    ahead += 1;
+  }
+  // Står man ved rutens ende (eller ligger alle punkter oven i hinanden),
+  // bruges retningen ind mod enden.
+  if (travelled < 1) {
+    let back = nearest;
+    while (back > 0 && distanceMeters(line[back], line[nearest]) < 1) back -= 1;
+    if (distanceMeters(line[back], line[nearest]) < 1) return null;
+    return bearingDegrees(line[back], line[nearest]);
+  }
+  return bearingDegrees(line[nearest], line[ahead]);
 }

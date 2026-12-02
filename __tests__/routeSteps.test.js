@@ -100,3 +100,41 @@ describe('describeStep', () => {
     expect(describeStep(route.steps[2], 'europe')).toMatchObject({ title: 'Walk 110 m', subtitle: 'On foot', color: null });
   });
 });
+
+// Navigation: kortet drejes, så ruten peger opad dér, hvor brugeren står.
+describe('routeHeading - hvilken vej går ruten herfra?', () => {
+  const { routeHeading } = require('../utils/routeSteps');
+  const at = (latitude, longitude) => ({ latitude, longitude });
+  // Først 500 m mod nord, så 500 m mod øst.
+  const corner = at(46.0045, 7.0);
+  const line = { coordinates: [at(46.0, 7.0), at(46.002, 7.0), corner, at(46.0045, 7.003), at(46.0045, 7.0065)] };
+
+  test('ved starten peger ruten mod nord', () => {
+    expect(routeHeading(line, at(46.0, 7.0))).toBeCloseTo(0, 0);
+  });
+
+  test('uden position bruges rutens start', () => {
+    expect(routeHeading(line, null)).toBeCloseTo(0, 0);
+  });
+
+  test('efter svinget peger den mod øst', () => {
+    expect(routeHeading(line, at(46.0046, 7.0031))).toBeCloseTo(90, 0);
+  });
+
+  test('der kigges et stykke frem, så et lille knæk ikke drejer kortet', () => {
+    // 20 m mod øst og så videre mod nord: retningen er stadig (næsten) nord.
+    const kinked = { coordinates: [at(46.0, 7.0), at(46.0, 7.00026), at(46.003, 7.00026)] };
+    const heading = routeHeading(kinked, at(46.0, 7.0));
+    expect(heading).toBeLessThan(20);
+  });
+
+  test('ved rutens ende bruges retningen ind mod enden', () => {
+    expect(routeHeading(line, at(46.0045, 7.0065))).toBeCloseTo(90, 0);
+  });
+
+  test('en rute uden linje har ingen retning', () => {
+    expect(routeHeading({ coordinates: [] }, at(46, 7))).toBeNull();
+    expect(routeHeading({ coordinates: [at(46, 7)] }, at(46, 7))).toBeNull();
+    expect(routeHeading(null, at(46, 7))).toBeNull();
+  });
+});

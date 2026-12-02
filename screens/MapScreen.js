@@ -23,7 +23,7 @@ import { Ionicons } from '@expo/vector-icons';
 import MapView, { Polyline, Circle, Marker, UrlTile, Polygon } from 'react-native-maps';
 import { categoryMeta } from '../data/categoryMeta';
 import { useLocation } from '../context/LocationContext';
-import { describeStep, routeProgress } from '../utils/routeSteps';
+import { describeStep, routeProgress, routeHeading } from '../utils/routeSteps';
 import { useRoute } from '../context/RouteContext';
 import { useSavedPlaces } from '../context/SavedPlacesContext';
 import { useResort } from '../context/ResortContext';
@@ -171,6 +171,9 @@ const STATION_RADIUS = { far: 26, mid: 18, near: 11 };
 // samles til én markør med et tal. Zoomet helt ind (udsnittet er under ca.
 // 450 m højt) vises alle steder hver for sig - tættere på kommer man næsten ikke.
 const CLUSTER_OFF_BELOW = 0.004;
+// Navigation: så mange meter af landskabet vises fra top til bund, når
+// kortet følger brugeren.
+const NAV_VIEW_METERS = 800;
 // Steder, der ligger tættere end dette, bliver aldrig skilt ad af at zoome.
 const CLUSTER_SAME_SPOT_METERS = 15;
 
@@ -611,8 +614,20 @@ export default function MapScreen({ navigation, route }) {
     headingCheck.current.at = now;
     readHeading().then((turn) => needle.setValue(turn));
   };
+  // Flyttede brugeren selv kortet? Google Maps siger det (isGesture); Apple
+  // Maps gør ikke, så dér ser vi efter, om en finger lige har trukket i kortet.
+  const drag = useRef({ moved: false, at: 0 });
+  const onMapTouchMove = () => {
+    drag.current = { moved: true, at: Date.now() };
+  };
   const onRegionChangeComplete = async (next, details) => {
-    if (details?.isGesture) userMoved.current = true;
+    const byHand =
+      details?.isGesture === true || (drag.current.moved && Date.now() - drag.current.at < 2500);
+    drag.current.moved = false;
+    if (byHand) {
+      userMoved.current = true;
+      if (navRef.current === 'follow') setNav('paused');
+    }
     const id = ++headingCheck.current.id;
     const turn = await readHeading();
     // Er der kommet et nyere udsnit, mens vi spurgte kortet? Så gælder det.
@@ -634,6 +649,7 @@ export default function MapScreen({ navigation, route }) {
   // kortets egen drejning, så den også passer, når kortet er drejet.
   const facing = useFacing({ active: isFocused, retryKey: permission, fallback: demoHeading });
   const faceNorth = () => {
+    if (navRef.current === 'follow') setNav('paused');
     needle.setValue(0);
     setHeading(0);
     mapRef.current?.animateCamera({ heading: 0 }, { duration: 300 });
@@ -683,10 +699,22 @@ export default function MapScreen({ navigation, route }) {
     });
   };
 
+  // NAVIGATION: kortet følger brugeren på ruten, som en bil-GPS.
+  //   'off'     ruten vises, men kortet står, hvor brugeren har stillet det
+  //   'follow'  "Start" er trykket: kortet er zoomet ind på brugeren, drejet
+  //             så ruten peger opad, og flytter med, når positionen ændrer sig
+  //   'paused'  brugeren har selv flyttet kortet (eller appen har vist noget
+  //             andet); "Re-centre" fortsætter
+  const [nav, setNav] = useState('off');
+  const navRef = useRef(nav);
+  navRef.current = nav;
+
   // Flyt kortet - eller husk udsnittet, hvis kortet ikke er klar endnu (første
   // gang fanen åbnes via en genvej fra en anden skærm).
   const lastMove = useRef(null);
   const moveTo = useCallback((next) => {
+    // Flytter appen kortet hen til noget andet, følger det ikke længere brugeren.
+    if (navRef.current === 'follow') setNav('paused');
     lastMove.current = { region: next, at: Date.now() };
     if (mapReady.current && mapRef.current) {
       mapRef.current.animateToRegion(next, 600);
@@ -1300,7 +1328,53 @@ export default function MapScreen({ navigation, route }) {
     if (planned.coordinates.length > 1) {
       moveTo(regionForCoordinates([...planned.coordinates, planned.destination]));
     }
+    setNav('off');
   };
+
+  // Kameraet i navigation: tæt på brugeren og drejet, så ruten peger opad.
+  // Står brugeren ikke ved ruten (den starter ved en lift, og de er et andet
+  // sted), bruges rutens start. Apple Maps måler zoom som kameraets højde over
+  // jorden, Google Maps som et zoomtrin - begge sættes ud fra samme udsnit.
+  const flyToNav = (duration = 700) => {
+    if (!activeRoute || activeRoute.coordinates.length < 2 || !mapRef.current) return;
+    const atRoute = location && (activeRoute.start?.choice === 'location' || progress?.onRoute);
+    const center = atRoute ? location : activeRoute.coordinates[0];
+    const metersPerPoint = 156543.03392 * Math.cos((center.latitude * Math.PI) / 180);
+    mapRef.current.animateCamera(
+      {
+        center: { latitude: center.latitude, longitude: center.longitude },
+        heading: routeHeading(activeRoute, center) ?? 0,
+        pitch: 0,
+        altitude: NAV_VIEW_METERS / 0.536,
+        zoom: Math.log2((metersPerPoint * Dimensions.get('window').height) / NAV_VIEW_METERS),
+      },
+      { duration }
+    );
+  };
+  const startNav = () => {
+    setSelected(null);
+    setLegendOpen(false);
+    setLevelOpen(false);
+    setNav('follow');
+    flyToNav();
+  };
+  const showWholeRoute = () => {
+    moveTo(regionForCoordinates([...activeRoute.coordinates, activeRoute.destination]));
+    setNav('off');
+  };
+  const endRoute = () => {
+    setNav('off');
+    clearRoute();
+  };
+  // Uden en rute er der intet at følge.
+  useEffect(() => {
+    if (!activeRoute && nav !== 'off') setNav('off');
+  }, [activeRoute, nav]);
+  // Mens kortet følger: flyt med, hver gang positionen ændrer sig.
+  useEffect(() => {
+    if (nav === 'follow') flyToNav(900);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location?.latitude, location?.longitude]);
   const routeTo = (destination) => {
     const planned =
       savedSkill === null ? null : planRoute(model, { destination, location, skill: savedSkill });
@@ -1506,6 +1580,7 @@ export default function MapScreen({ navigation, route }) {
           maxZoomLevel={18}
           onMapReady={onMapReady}
           onPress={onMapPress}
+          onTouchMove={onMapTouchMove}
           onRegionChange={onRegionChange}
           onRegionChangeComplete={onRegionChangeComplete}
         >
@@ -1884,6 +1959,21 @@ export default function MapScreen({ navigation, route }) {
                   );
                 })}
               </ScrollView>
+            ) : activeRoute && nav === 'paused' && !selected ? (
+              // Brugeren har flyttet kortet væk under navigationen.
+              <View style={styles.friendStrip} pointerEvents="box-none">
+                <TouchableOpacity
+                  style={styles.recentre}
+                  onPress={startNav}
+                  accessibilityRole="button"
+                  accessibilityLabel="Re-centre the map on your position"
+                >
+                  <Ionicons name="navigate" size={16} color={colors.white} style={{ marginRight: 6 }} />
+                  <Text style={styles.recentreText} maxFontSizeMultiplier={1.3}>
+                    Re-centre
+                  </Text>
+                </TouchableOpacity>
+              </View>
             ) : (
               <View style={styles.friendStrip} pointerEvents="none" />
             )}
@@ -1978,7 +2068,7 @@ export default function MapScreen({ navigation, route }) {
                             : `from ${activeRoute.startLabel}`
                         }`
                 }
-                onClose={clearRoute}
+                onClose={endRoute}
                 closeLabel="End route"
                 body={
                   <>
@@ -2024,8 +2114,14 @@ export default function MapScreen({ navigation, route }) {
                   </>
                 }
               >
+                {/* "Start" zoomer ind og følger brugeren; mens kortet følger,
+                    fører samme plads tilbage til hele ruten. */}
+                {nav === 'off' ? (
+                  <CardButton primary icon="navigate" label="Start" onPress={startNav} />
+                ) : (
+                  <CardButton primary icon="map-outline" label="Overview" onPress={showWholeRoute} />
+                )}
                 <CardButton
-                  primary
                   icon="list"
                   label="Steps"
                   onPress={() =>
@@ -2034,12 +2130,6 @@ export default function MapScreen({ navigation, route }) {
                       start: activeRoute.start,
                       level: activeRoute.skill,
                     })
-                  }
-                />
-                <CardButton
-                  label="Whole route"
-                  onPress={() =>
-                    moveTo(regionForCoordinates([...activeRoute.coordinates, activeRoute.destination]))
                   }
                 />
                 {/* Niveauet, ruten er regnet for. Et tryk viser de andre. */}
