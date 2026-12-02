@@ -45,6 +45,7 @@ import { search } from '../utils/search';
 import { isOpenNow } from '../utils/openingHours';
 import { friendPhoto } from '../utils/photos';
 import { useFacing } from '../utils/useFacing';
+import { pisteArrows } from '../utils/pisteArrows';
 import { planRoute } from '../utils/reach';
 import { skillLevels } from '../utils/routing';
 import { PlaceThumb, Avatar } from '../components/Photos';
@@ -171,6 +172,9 @@ const STATION_RADIUS = { far: 26, mid: 18, near: 11 };
 // samles til én markør med et tal. Zoomet helt ind (udsnittet er under ca.
 // 450 m højt) vises alle steder hver for sig - tættere på kommer man næsten ikke.
 const CLUSTER_OFF_BELOW = 0.004;
+// Pile i køreretningen på pisterne vises, når udsnittet er højst så højt
+// (grader) - lidt mere end den visning, kortet åbner i omkring brugeren.
+const ARROWS_BELOW = 0.04;
 // Navigation: så mange meter af landskabet vises fra top til bund, når
 // kortet følger brugeren.
 const NAV_VIEW_METERS = 800;
@@ -552,6 +556,7 @@ export default function MapScreen({ navigation, route }) {
     pisteGroupOf,
     pisteKm,
     convention,
+    elevations,
   } = model;
   const resortRegion = model.region;
   const { legendItems, pisteLabels, liftLabels, liftStations } = useMemo(() => mapDataFor(model), [model]);
@@ -998,6 +1003,41 @@ export default function MapScreen({ navigation, route }) {
       }),
     [drawnPistes, styleOf, pisteGroupOf, level, lineAlpha, select]
   );
+
+  // Pile i køreretningen på pisterne, når man er zoomet ind - så man kan se,
+  // hvilken vej en pist går (utils/pisteArrows.js). De er tegnet som streger
+  // på kortet og ikke som markører: så drejer de med, når kortet drejes, og
+  // der kan være mange af dem. Størrelsen regnes ud fra zoom, så de fylder
+  // det samme på skærmen (ca. 8 punkter, 140 mellem hver) - i trin, så de
+  // ikke tegnes om ved hver lille zoom-ændring. De vises fra den visning,
+  // kortet åbner i, og tættere på; længere ude er de så små, at de ligner
+  // huller i stregen.
+  const arrowScale =
+    region.latitudeDelta <= ARROWS_BELOW
+      ? 2 **
+        (Math.round(
+          Math.log2((region.latitudeDelta * 111320) / Dimensions.get('window').height) * 2
+        ) /
+          2)
+      : null;
+  const arrowLines = useMemo(() => {
+    if (!arrowScale) return null;
+    return pisteArrows(drawnPistes, elevations, viewBox, {
+      spacingMeters: 140 * arrowScale,
+      sizeMeters: 8 * arrowScale,
+    }).map((arrow) => (
+      <Polyline
+        key={`arrow-${arrow.key}`}
+        coordinates={arrow.coordinates}
+        strokeColor={withAlpha(colors.white, lineAlpha)}
+        strokeWidth={2.5}
+        lineCap="round"
+        lineJoin="round"
+        zIndex={2}
+        tappable={false}
+      />
+    ));
+  }, [arrowScale, drawnPistes, elevations, viewBox, lineAlpha]);
 
   // Sorte pister kan ikke ses på et mørkt satellitfoto, så dér får de en hvid
   // kant: den samme linje tegnet lidt bredere i hvid nedenunder.
@@ -1612,6 +1652,7 @@ export default function MapScreen({ navigation, route }) {
           {/* Pister (farvet efter sværhedsgrad), lifter ovenpå, stationer øverst */}
           {blackPisteCasings}
           {pisteLines}
+          {arrowLines}
           {liftLines}
           {stationCircles}
           {selectedLines}

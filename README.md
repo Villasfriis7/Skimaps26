@@ -31,6 +31,7 @@ og denne README er på dansk.
   drejer det tilbage med nord op. Den blå prik har en kegle, der viser, hvilken vej man
   kigger (telefonens kompas; demo-placeringen kigger ned ad pisten, til kompasset kan læses).
   Nederst til venstre står vennernes portrætter - et tryk flyver hen til vennen.
+  Zoomet ind har pisterne små pile i køreretningen, så man kan se, hvilken vej de går.
   Stregtykkelse og detaljer følger zoom: på afstand er steder små prikker, tæt på får de
   ikoner, og lifter og pister får navne; steder, der ligger oven i hinanden, samles i en
   klynge med et tal. Et tryk på et sted, en lift, en pist, en ven eller et toilet viser ét
