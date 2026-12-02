@@ -142,19 +142,28 @@ export default function ExploreScreen({ navigation }) {
   const withTop = topNow?.temperature != null ? `${villageText} · Top\u00a0${topNow.temperature}°` : null;
   const chipText = withTop && chipTooLong !== withTop ? withTop : villageText;
 
-  // Seks genveje i to rækker. Ikke alle skiområder har toiletter eller en
-  // kælkebane i OpenStreetMap - så står skiudlejning og lifter der i stedet.
+  // Seks genveje i to rækker: fire faste og to mere. Toiletter (hvis området
+  // har nogen i OpenStreetMap) og lifter - det, flest har brug for på en
+  // skidag. Kælkebanen stod her før, men er for smal til en af de seks
+  // pladser; den og skiudlejning kan stadig findes ved at søge og på kortet,
+  // og de rykker kun ind, hvis området mangler toiletter.
+  const hasRental = model.allPlaces.some((place) => placeCategory(place) === 'ski_rental');
+  const extraTiles = [
+    model.toilets.length > 0 && { label: 'Toilets', icon: 'water-outline', onPress: () => openCategory('toilets') },
+    { label: 'Lifts', icon: 'triangle-outline', onPress: () => openCategory('lifts') },
+    hasRental && { label: 'Ski rental', icon: 'snow-outline', onPress: () => openCategory('ski_rental') },
+    model.sledRun && {
+      label: 'Sled run',
+      icon: 'trending-down-outline',
+      onPress: () => openMap({ focusPisteId: model.sledRun.id }),
+    },
+  ].filter(Boolean);
   const tiles = [
     { label: 'Restaurants', icon: 'restaurant-outline', onPress: () => openCategory('restaurant') },
     { label: 'Cafés', icon: 'cafe-outline', onPress: () => openCategory('cafe') },
     { label: 'Après-ski', icon: 'wine-outline', onPress: () => openCategory('apres_ski') },
     { label: 'Hotels', icon: 'bed-outline', onPress: () => openCategory('hotel') },
-    model.toilets.length > 0
-      ? { label: 'Toilets', icon: 'water-outline', onPress: () => openCategory('toilets') }
-      : { label: 'Ski rental', icon: 'pricetag-outline', onPress: () => openCategory('ski_rental') },
-    model.sledRun
-      ? { label: 'Sled run', icon: 'trending-down-outline', onPress: () => openMap({ focusPisteId: model.sledRun.id }) }
-      : { label: 'Lifts', icon: 'triangle-outline', onPress: () => openCategory('lifts') },
+    ...extraTiles.slice(0, 2),
   ];
 
   return (

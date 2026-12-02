@@ -154,6 +154,7 @@ export default function RouteScreen({ navigation, route }) {
   };
 
   const showOnMap = () => {
+    // Samme form som planRoute() i utils/reach.js, som kortet selv bruger.
     setActiveRoute({
       ...result,
       destination,

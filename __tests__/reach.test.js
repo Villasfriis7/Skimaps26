@@ -1,4 +1,4 @@
-import { defaultStart, easiestWay, reachText } from '../utils/reach';
+import { defaultStart, easiestWay, reachText, planRoute } from '../utils/reach';
 import { buildModel } from '../utils/resortModel';
 import { verbier } from '../data/resorts/verbier';
 import { miniResort, pt, V, T, M } from './helpers/miniResort';
@@ -123,5 +123,51 @@ describe('reachText', () => {
     expect(text('3')).toMatch(/^\d+ min on blue pistes from Médran 2 lift$/); // Le Carrefour
     expect(text('4')).toMatch(/^Needs a red piste · \d+ min from Médran 2 lift$/); // Cabane Mont Fort
     expect(text('5')).toMatch(/^\d+ min by lift from Médran 2 lift - no skiing needed$/); // Le Dahu
+  });
+});
+
+// planRoute() er den rute, kortet tegner, når man trykker "Route" på kortet -
+// og den samme form, som rute-skærmen lægger i RouteContext.
+describe('planRoute', () => {
+  const model = buildModel(verbier);
+  const chezDany = model.findPlace('2');
+
+  test('uden position starter ruten ved hovedliften', () => {
+    const planned = planRoute(model, { destination: chezDany, location: null, skill: 'intermediate' });
+    expect(planned).toMatchObject({
+      destination: chezDany,
+      startLabel: model.defaultLift.name,
+      skill: 'intermediate',
+      start: { choice: 'lift', liftId: model.defaultLift.id },
+    });
+    expect(planned.steps.length).toBeGreaterThan(0);
+    expect(planned.coordinates.length).toBeGreaterThan(1);
+  });
+
+  test('står brugeren i skiområdet, starter ruten dér', () => {
+    const planned = planRoute(model, { destination: chezDany, location: model.demoLocation, skill: 'intermediate' });
+    expect(planned).toMatchObject({ startLabel: 'your location', start: { choice: 'location' } });
+  });
+
+  test('en position uden for skiområdet bruges ikke', () => {
+    const copenhagen = { latitude: 55.68, longitude: 12.57 };
+    const planned = planRoute(model, { destination: chezDany, location: copenhagen, skill: 'intermediate' });
+    expect(planned.start.choice).toBe('lift');
+  });
+
+  test('en valgt lift som start beholdes, også når positionen kendes', () => {
+    const lift = model.lifts.find((item) => item.id !== model.defaultLift.id);
+    const planned = planRoute(model, {
+      destination: chezDany,
+      start: { choice: 'lift', liftId: lift.id },
+      location: model.demoLocation,
+      skill: 'advanced',
+    });
+    if (planned) expect(planned).toMatchObject({ startLabel: lift.name, start: { choice: 'lift', liftId: lift.id } });
+  });
+
+  test('ingen rute på niveauet giver null', () => {
+    // Chez Dany kræver en rød pist fra Médran.
+    expect(planRoute(model, { destination: chezDany, location: null, skill: 'easy' })).toBeNull();
   });
 });

@@ -41,7 +41,9 @@ og denne README er på dansk.
 - **Rutefinding** - "Route"/"Route here" beregner den hurtigste vej via lifter og pister
   til et sted, en lift, en ven eller et toilet: vælg startpunkt (din position eller en
   liftstation) og niveau - uden ski, blå, rød, sort eller off-piste - og få en
-  trin-for-trin-rute, som også kan vises på kortet. Niveauet huskes; har man aldrig valgt et,
+  trin-for-trin-rute, som også kan vises på kortet. Fra kortet tegnes ruten med det samme
+  (fra ens position på det gemte niveau), og niveauet kan skiftes på rutekortet; den fulde
+  rute-side åbnes med "Steps". Niveauet huskes; har man aldrig valgt et,
   vises den letteste vej, og appen beder en vælge. Mens ruten vises på kortet, står "Now" og
   "Then" på rutekortet ud fra ens position. Detaljesiden for et sted fortæller, hvor svært det
   er at komme derhen ("Needs a red piste", "27 min by lift - no skiing needed").

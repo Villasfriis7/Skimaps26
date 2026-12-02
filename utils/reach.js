@@ -45,3 +45,27 @@ export function reachText(way, startLabel, convention) {
   if (way.level.id === 'freeride') return `Only by an off-piste route · ${time} from ${startLabel}`;
   return `Needs a ${color(way.level.id)} piste · ${time} from ${startLabel}`;
 }
+
+// RUTEN, KORTET TEGNER
+//
+// Samler en beregnet rute med det, kortet og rute-skærmen skal vide om den
+// (RouteContext.activeRoute). `start` er { choice: 'location' | 'lift', liftId }
+// - brugerens position eller bunden af en lift. Er positionen ikke i
+// skiområdet, bruges liften. Returnerer null, hvis der ingen rute er på det
+// niveau.
+export function planRoute(model, { destination, start, location, skill }) {
+  const graph = model.getGraph();
+  const lift = model.lifts.find((item) => item.id === start?.liftId) || model.defaultLift;
+  const fromLocation =
+    start?.choice !== 'lift' && Boolean(location) && isOnNetwork(graph, location);
+  const point = fromLocation ? location : model.liftBottom(lift);
+  const route = findRoute(graph, point, destination, { skill, convention: model.convention });
+  if (!route) return null;
+  return {
+    ...route,
+    destination,
+    startLabel: fromLocation ? 'your location' : lift.name,
+    skill,
+    start: { choice: fromLocation ? 'location' : 'lift', liftId: lift.id },
+  };
+}

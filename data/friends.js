@@ -22,9 +22,11 @@ export const friends = [
     initials: 'L',
     color: '#1d6f8f',
     online: true,
-    status: 'Skiing to Attelas',
-    latitude: 46.0946,
-    longitude: 7.2598,
+    // Står på selve pisten Attelas (et af pistens punkter), så en rute hen
+    // til Lucas kan køres helt derhen og ikke slutter med en gåtur.
+    status: 'Skiing Attelas',
+    latitude: 46.09132,
+    longitude: 7.25838,
   },
   {
     id: 'f3',

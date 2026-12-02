@@ -35,6 +35,8 @@ import {
   pisteLegend,
   liftTypeLabels,
   shortDifficulty,
+  skillLabel,
+  skillColor,
   OFF_PISTE_COLOR,
   UNKNOWN_PISTE_COLOR,
 } from '../utils/pistes';
@@ -43,6 +45,8 @@ import { search } from '../utils/search';
 import { isOpenNow } from '../utils/openingHours';
 import { friendPhoto } from '../utils/photos';
 import { useFacing } from '../utils/useFacing';
+import { planRoute } from '../utils/reach';
+import { skillLevels } from '../utils/routing';
 import { PlaceThumb, Avatar } from '../components/Photos';
 import {
   distanceMeters,
@@ -557,7 +561,9 @@ export default function MapScreen({ navigation, route }) {
   // Tidspunktet for sidste tryk på en markør/linje - se onMapPress.
   const lastOverlayPress = useRef(0);
   const { permission, location, locate, requestLocation, demoHeading } = useLocation();
-  const { activeRoute, clearRoute } = useRoute();
+  const { activeRoute, setActiveRoute, clearRoute, skill: savedSkill, setSkill } = useRoute();
+  // Er rækken med niveauer på rutekortet slået ud?
+  const [levelOpen, setLevelOpen] = useState(false);
   const { savedPlaces, isSaved, toggleSave } = useSavedPlaces();
 
   const [active, setActive] = useState(defaultActive);
@@ -1280,7 +1286,54 @@ export default function MapScreen({ navigation, route }) {
   }, [level, labelRegion, select]);
 
   // --- Info-kort ------------------------------------------------------------
-  const routeTo = (destination) => navigation.navigate('Route', { destination });
+  // "Route" på kortet tegner ruten med det samme - fra ens position (eller
+  // hovedliften) på det gemte niveau - og viser rutekortet nederst. Før åbnede
+  // den en hel side, hvor man skulle trykke "Show on map" for at komme
+  // tilbage til det kort, man stod på.
+  // Rute-siden bruges stadig, når der er noget at tage stilling til: første
+  // gang (intet niveau valgt endnu), og når der ingen rute er på niveauet -
+  // siden forklarer hvorfor og tilbyder et sværere.
+  const showRouteOnMap = (planned) => {
+    setActiveRoute(planned);
+    setSelected(null);
+    setLegendOpen(false);
+    if (planned.coordinates.length > 1) {
+      moveTo(regionForCoordinates([...planned.coordinates, planned.destination]));
+    }
+  };
+  const routeTo = (destination) => {
+    const planned =
+      savedSkill === null ? null : planRoute(model, { destination, location, skill: savedSkill });
+    if (!planned || planned.steps.length === 0) {
+      navigation.navigate('Route', { destination });
+      return;
+    }
+    setLevelOpen(false);
+    showRouteOnMap(planned);
+  };
+  // Skift niveau direkte på rutekortet. Niveauet gemmes (som på rute-siden),
+  // men kun hvis der faktisk er en rute på det.
+  const changeRouteLevel = (levelId) => {
+    if (!activeRoute || levelId === activeRoute.skill) return;
+    const planned = planRoute(model, {
+      destination: activeRoute.destination,
+      start: activeRoute.start,
+      location,
+      skill: levelId,
+    });
+    if (!planned) {
+      const label = skillLabel(levelId, resort.convention).toLowerCase();
+      Alert.alert(
+        levelId === 'none' ? 'No route without skis' : `No route on ${label} pistes`,
+        levelId === 'none'
+          ? `The way to ${activeRoute.destination.name} includes a ski piste.`
+          : `There is no way to ${activeRoute.destination.name} from ${activeRoute.startLabel} on ${label} pistes or easier.`
+      );
+      return;
+    }
+    setSkill(levelId);
+    showRouteOnMap(planned);
+  };
 
   const renderSelectedCard = () => {
     if (!selected) return null;
@@ -1921,7 +1974,49 @@ export default function MapScreen({ navigation, route }) {
                 }
                 onClose={clearRoute}
                 closeLabel="End route"
-                body={<RouteNextSteps route={activeRoute} progress={progress} convention={resort.convention} />}
+                body={
+                  <>
+                    <RouteNextSteps route={activeRoute} progress={progress} convention={resort.convention} />
+                    {levelOpen ? (
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        keyboardShouldPersistTaps="handled"
+                        style={styles.mapCardLevels}
+                      >
+                        {skillLevels.map((level) => {
+                          const on = activeRoute.skill === level.id;
+                          return (
+                            <TouchableOpacity
+                              key={level.id}
+                              style={[styles.chip, styles.chipOnCard, styles.mapCardLevel, on && styles.chipActive]}
+                              onPress={() => changeRouteLevel(level.id)}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: on }}
+                            >
+                              {level.id === 'none' ? (
+                                <Ionicons name="walk" size={16} color={on ? colors.white : colors.textDark} />
+                              ) : (
+                                <View
+                                  style={[
+                                    styles.skillDot,
+                                    {
+                                      backgroundColor: skillColor(level.id, resort.convention),
+                                      borderColor: on ? colors.white : 'transparent',
+                                    },
+                                  ]}
+                                />
+                              )}
+                              <Text style={[styles.chipText, on && styles.chipTextActive]}>
+                                {skillLabel(level.id, resort.convention)}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+                    ) : null}
+                  </>
+                }
               >
                 <CardButton
                   primary
@@ -1936,11 +2031,39 @@ export default function MapScreen({ navigation, route }) {
                   }
                 />
                 <CardButton
-                  label="Show whole route"
+                  label="Whole route"
                   onPress={() =>
                     moveTo(regionForCoordinates([...activeRoute.coordinates, activeRoute.destination]))
                   }
                 />
+                {/* Niveauet, ruten er regnet for. Et tryk viser de andre. */}
+                <TouchableOpacity
+                  style={[styles.mapCardButton, styles.mapCardButtonLast]}
+                  onPress={() => setLevelOpen((open) => !open)}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: levelOpen }}
+                  accessibilityLabel={`Hardest piste allowed: ${skillLabel(activeRoute.skill, resort.convention)}. Change`}
+                >
+                  {activeRoute.skill === 'none' ? (
+                    <Ionicons name="walk" size={16} color={colors.primary} />
+                  ) : (
+                    <View
+                      style={[
+                        styles.skillDot,
+                        { backgroundColor: skillColor(activeRoute.skill, resort.convention), borderColor: 'transparent' },
+                      ]}
+                    />
+                  )}
+                  <Text style={[styles.mapCardButtonText, { marginLeft: 6 }]} maxFontSizeMultiplier={1.3}>
+                    {skillLabel(activeRoute.skill, resort.convention)}
+                  </Text>
+                  <Ionicons
+                    name={levelOpen ? 'chevron-down' : 'chevron-up'}
+                    size={16}
+                    color={colors.primary}
+                    style={{ marginLeft: 4 }}
+                  />
+                </TouchableOpacity>
               </MapCard>
             )}
           </View>

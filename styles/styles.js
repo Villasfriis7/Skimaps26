@@ -1301,6 +1301,14 @@ export const styles = StyleSheet.create({
     fontWeight: '400',
     color: colors.textMuted,
   },
+  // Niveauerne på rutekortet (slås ud med knappen til højre for "Whole route").
+  mapCardLevels: {
+    marginTop: 10,
+    marginRight: 8,
+  },
+  mapCardLevel: {
+    marginBottom: 0,
+  },
   mapCardActions: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1316,6 +1324,12 @@ export const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 16,
     marginRight: 8,
+  },
+  // Sidste knap i rækken må skrumpe, så tre knapper kan stå på smalle telefoner.
+  mapCardButtonLast: {
+    marginRight: 0,
+    paddingHorizontal: 12,
+    flexShrink: 1,
   },
   mapCardButtonPrimary: {
     backgroundColor: colors.primary,
