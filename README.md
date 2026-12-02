@@ -25,7 +25,10 @@ og denne README er på dansk.
   Kortet fylder hele skærmen; søgefelt, filtre og knapper ligger oven på det.
   Baggrunden er et snedækket terrænkort i hele verden (hvidt relief med højdekurver og veje
   fra EOX), med telefonens eget kort nedenunder som reserve og til stednavne; en knap skifter
-  til satellit. I Schweiz lægges swisstopos skarpere terrænskygge ovenpå.
+  til satellit. I Schweiz lægges swisstopos skarpere terrænskygge ovenpå. EOX-kortet er kun
+  skarpt til zoom 14-15, så helt tæt på vises i stedet telefonens eget kort (skarpe gader og
+  bygninger) under et tyndt hvidt slør. Kortet kan drejes med to fingre, og en kompasknap
+  drejer det tilbage med nord op.
   Stregtykkelse og detaljer følger zoom: på afstand er steder små prikker, tæt på får de
   ikoner, og lifter og pister får navne; steder, der ligger oven i hinanden, samles i en
   klynge med et tal. Et tryk på et sted, en lift, en pist, en ven eller et toilet viser ét

@@ -52,3 +52,43 @@ export function regionForCoordinates(coordinates, padding = 1.4) {
     longitudeDelta: Math.max(0.006, (maxLon - minLon) * padding),
   };
 }
+
+// DREJET KORT
+//
+// Når kortet er drejet, melder det ikke det udsnit, man ser, men den kasse
+// (nord op), der rummer det - og den er større, jo mere kortet er drejet.
+// Appen måler zoom på udsnittets højde, så uden hjælp ville stregtykkelser og
+// klynger skifte, bare fordi man drejer kortet.
+//
+// uprightRegion() regner tilbage til det udsnit, kortet ville vise med nord
+// op i samme zoom. `heading` er kortets drejning i grader, `aspect` skærmens
+// højde/bredde for kortet (målt i grader nord-syd pr. grad øst-vest ved
+// ækvator - se regionAspect).
+export function uprightRegion(region, heading, aspect) {
+  const turn = (((heading || 0) % 360) + 360) % 360;
+  // Under en halv grad: kortet står (praktisk talt) med nord op.
+  if (turn < 0.5 || turn > 359.5 || !(aspect > 0)) return region;
+  const radians = (turn * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(radians));
+  const sin = Math.abs(Math.sin(radians));
+  const shrink = Math.cos(toRad(region.latitude)) || 1;
+  // Kassens bredde og højde i samme enhed (grader nord-syd).
+  const boxWidth = region.longitudeDelta * shrink;
+  const boxHeight = region.latitudeDelta;
+  // Kassen om et drejet rektangel b x h er (b*cos + h*sin) x (b*sin + h*cos).
+  // Med h = aspect * b kan b findes fra både bredden og højden; gennemsnittet
+  // af de to er mindst følsomt over for afrunding.
+  const width = (boxWidth / (cos + aspect * sin) + boxHeight / (sin + aspect * cos)) / 2;
+  return {
+    latitude: region.latitude,
+    longitude: region.longitude,
+    latitudeDelta: width * aspect,
+    longitudeDelta: width / shrink,
+  };
+}
+
+// Kortets højde/bredde, målt på et udsnit med nord op.
+export function regionAspect(region) {
+  const shrink = Math.cos(toRad(region.latitude)) || 1;
+  return region.latitudeDelta / (region.longitudeDelta * shrink);
+}

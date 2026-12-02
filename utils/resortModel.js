@@ -64,7 +64,16 @@ function demoFriends({ allPlaces, defaultLift, liftBottom }) {
   const inVillage = byDistance(eating)[0];
   const onMountain = byDistance(eating).reverse().find((p) => distanceMeters(p, base) < 6000);
   const bar = byDistance(bars)[0] || byDistance(eating)[1];
-  const middle = defaultLift.coordinates[Math.floor(defaultLift.coordinates.length / 2)];
+  // Midt på liften. Mange lifter er kun tegnet med to punkter (bund og top);
+  // så er "det midterste punkt" topstationen, og vennen skal stå halvvejs.
+  const line = defaultLift.coordinates;
+  const middle =
+    line.length === 2
+      ? {
+          latitude: (line[0].latitude + line[1].latitude) / 2,
+          longitude: (line[0].longitude + line[1].longitude) / 2,
+        }
+      : { latitude: line[Math.floor(line.length / 2)].latitude, longitude: line[Math.floor(line.length / 2)].longitude };
 
   const spots = [
     inVillage && { status: `At ${inVillage.name}`, ...nudge(inVillage) },
@@ -78,9 +87,11 @@ function demoFriends({ allPlaces, defaultLift, liftBottom }) {
 // DEMO-PLACERING
 //
 // I en demo står ingen i skiområdet. Så kan appen vise brugeren på en pist i
-// stedet (context/LocationContext.js): midt på en let, navngivet pist tæt på
+// stedet (context/LocationContext.js): på en let, navngivet pist tæt på
 // toppen af hovedliften - dér, man typisk står efter den første tur op.
 // Punktet er et af pistens egne punkter, så rutefindingen kan starte derfra.
+// Det ligger to tredjedele nede ad pisten: på midten står pistens navn på
+// kortet, og øverst ligger liftstationen med sine markører.
 // Virker i alle områder, fordi det kun bruger lift- og pistedataene.
 const DEMO_EASE = ['easy', 'intermediate', 'advanced'];
 const DEMO_MIN_PISTE_M = 300;
@@ -95,7 +106,7 @@ function pickDemoLocation(pistes, near) {
     if (pisteKind(piste) !== 'downhill') continue;
     const ease = DEMO_EASE.indexOf(piste.difficulty === 'novice' ? 'easy' : piste.difficulty);
     if (ease < 0 || lineLengthMeters(piste.coordinates) < DEMO_MIN_PISTE_M) continue;
-    const point = piste.coordinates[Math.floor(piste.coordinates.length / 2)];
+    const point = piste.coordinates[Math.floor((piste.coordinates.length * 2) / 3)];
     const score =
       (near ? distanceMeters(point, near) : 0) +
       ease * DEMO_HARDER_M +

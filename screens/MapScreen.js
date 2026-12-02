@@ -13,12 +13,14 @@ import {
   ActivityIndicator,
   BackHandler,
   Image,
+  Animated,
+  Dimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import MapView, { Polyline, Circle, Marker, UrlTile } from 'react-native-maps';
+import MapView, { Polyline, Circle, Marker, UrlTile, Polygon } from 'react-native-maps';
 import { categoryMeta } from '../data/categoryMeta';
 import { useLocation } from '../context/LocationContext';
 import { describeStep, routeProgress } from '../utils/routeSteps';
@@ -47,6 +49,8 @@ import {
   formatDistance,
   formatDuration,
   regionForCoordinates,
+  uprightRegion,
+  regionAspect,
 } from '../utils/geo';
 import { openLink } from '../utils/links';
 import { clusterPoints, spreadMeters } from '../utils/cluster';
@@ -89,10 +93,20 @@ const LIFT_COLOR_ON_SATELLITE = '#ffffff'; // mørke lifter forsvinder på et sa
 //      lagene ovenpå ikke kan hentes - så er der aldrig en tom flade - og det
 //      leverer stednavnene, som Apple tegner oven på alt andet.
 //   2. snowTerrain: EOX' "Terrain Light" - hvidt terræn med gråt relief,
-//      højdekurver, veje og søer. Dækker hele kloden, zoom 0-18, uden
-//      API-nøgle. EOX tillader brug i egne apps mod kildeangivelse og et link
-//      til maps.eox.at (se showMapSources). Deres server er "best effort" og
-//      kan begrænse trafikken ved høj belastning.
+//      højdekurver, veje og søer. Dækker hele kloden uden API-nøgle. EOX
+//      tillader brug i egne apps mod kildeangivelse og et link til
+//      maps.eox.at (se showMapSources). Deres server er "best effort" og kan
+//      begrænse trafikken ved høj belastning.
+//      Fliserne er kun tegnet til og med zoom 14. Tættere på sender serveren
+//      forstørrede udgaver, og fra zoom 16 blev veje og bygninger til grove
+//      klodser på en telefon. Derfor vises laget kun til zoom 15
+//      (SNOW_MAX_ZOOM): én forstørrelse er til at leve med, og kortet åbner
+//      stadig som snekort omkring brugeren. Tættere på ses lag 1 - telefonens eget kort, som er skarpt i alle zoom - under
+//      et tyndt hvidt slør (CLOSE_UP_WASH), så det passer til det lyse
+//      snekort. Sløret ligger under lag 2 og ses derfor kun, når lag 2 er væk.
+//      (Afprøvet og forkastet: at lade telefonen forstørre zoom 14-fliserne
+//      med maximumNativeZ - laget forsvandt helt på iOS; OpenSnowMap og
+//      CARTO - kræver nøgle eller afviser andre apps.)
 //   3. swissRelief: swisstopos terrænskygge - skarpere relief, men kun i
 //      Schweiz. Uden for Schweiz er fliserne gennemsigtige, så lag 2 ses.
 //      Kræver teksten "©swisstopo".
@@ -109,7 +123,22 @@ const nativeMapType = {
 
 const EOX = 'https://tiles.maps.eox.at/wmts/1.0.0';
 const snowTerrain = `${EOX}/terrain-light_3857/default/g/{z}/{y}/{x}.jpg`;
-const SNOW_MAX_ZOOM = 18;
+const SNOW_MAX_ZOOM = 15;
+// Hvidt slør over telefonens eget kort, når man er zoomet tættere ind end
+// snekortet rækker. Dækker et stort felt omkring skiområdet.
+const CLOSE_UP_WASH = 'rgba(250,252,255,0.4)';
+const washAround = (region) => {
+  const south = Math.max(region.latitude - 4, -84);
+  const north = Math.min(region.latitude + 4, 84);
+  const west = region.longitude - 6;
+  const east = region.longitude + 6;
+  return [
+    { latitude: south, longitude: west },
+    { latitude: north, longitude: west },
+    { latitude: north, longitude: east },
+    { latitude: south, longitude: east },
+  ];
+};
 
 const SWISSTOPO = 'https://wmts.geo.admin.ch/1.0.0';
 const swissRelief = `${SWISSTOPO}/ch.swisstopo.leichte-basiskarte_reliefschattierung/default/current/3857/{z}/{x}/{y}.png`;
@@ -481,6 +510,8 @@ export default function MapScreen({ navigation, route }) {
   // item hele pisten (en gruppe af stykker, se utils/pisteGroups.js).
   const [selected, setSelected] = useState(null);
   const [region, setRegion] = useState(resortRegion);
+  const washCoordinates = useMemo(() => washAround(resortRegion), [resortRegion]);
+  const [viewBox, setViewBox] = useState(resortRegion);
   const [level, setLevel] = useState(() => zoomLevelFor(resortRegion));
   const [baseMap, setBaseMap] = useState('terrain'); // 'terrain' | 'satellite'
   const [legendOpen, setLegendOpen] = useState(false);
@@ -494,15 +525,57 @@ export default function MapScreen({ navigation, route }) {
   const lastRegion = useRef(resortRegion);
   // Har brugeren selv flyttet kortet? Så flytter vi det ikke for dem.
   const userMoved = useRef(false);
-  const onRegionChangeComplete = (next, details) => {
+  // Kortet kan drejes med to fingre. `heading` er drejningen i grader (0 =
+  // nord op); kompasknappen vises, når den ikke er 0, og et tryk drejer
+  // tilbage. Nålen følger med, mens man drejer, uden at skærmen tegnes om
+  // (Animated), og selve tallet sættes først, når bevægelsen er slut.
+  const [heading, setHeading] = useState(0);
+  const needle = useRef(new Animated.Value(0)).current;
+  const headingCheck = useRef({ at: 0, id: 0 });
+  // Skærmens højde/bredde for kortet - måles på udsnittet, hver gang kortet
+  // står med nord op, og bruges til at regne et drejet udsnit tilbage.
+  const aspect = useRef(Dimensions.get('window').height / Dimensions.get('window').width);
+  const readHeading = async () => {
+    try {
+      const camera = await mapRef.current?.getCamera();
+      return Number.isFinite(camera?.heading) ? ((camera.heading % 360) + 360) % 360 : 0;
+    } catch {
+      return 0;
+    }
+  };
+  const onRegionChange = () => {
+    const now = Date.now();
+    if (now - headingCheck.current.at < 120) return;
+    headingCheck.current.at = now;
+    readHeading().then((turn) => needle.setValue(turn));
+  };
+  const onRegionChangeComplete = async (next, details) => {
     if (details?.isGesture) userMoved.current = true;
-    lastRegion.current = next;
-    setLevel(zoomLevelFor(next));
-    setRegion(next);
+    const id = ++headingCheck.current.id;
+    const turn = await readHeading();
+    // Er der kommet et nyere udsnit, mens vi spurgte kortet? Så gælder det.
+    if (id !== headingCheck.current.id) return;
+    const north = turn < 0.5 || turn > 359.5;
+    if (north) aspect.current = regionAspect(next);
+    // Drejet melder kortet en større kasse end det, man ser. Zoom, klynger og
+    // skilte regnes på det udsnit, kortet ville vise med nord op.
+    const upright = uprightRegion(next, turn, aspect.current);
+    lastRegion.current = upright;
+    needle.setValue(turn);
+    setHeading(north ? 0 : turn);
+    setLevel(zoomLevelFor(upright));
+    setRegion(upright);
+    setViewBox(next);
+  };
+  const faceNorth = () => {
+    needle.setValue(0);
+    setHeading(0);
+    mapRef.current?.animateCamera({ heading: 0 }, { duration: 300 });
   };
   // Pist-skiltene vælges efter udsnittet, men kun zoomet ind. Længere ude er
   // værdien null, så skiltene ikke bygges forfra, hver gang kortet flyttes.
-  const labelRegion = level === 'near' ? region : null;
+  // `viewBox` er kassen om det, man ser - også når kortet er drejet.
+  const labelRegion = level === 'near' ? viewBox : null;
 
   // iOS lægger en linje ØVERST, hver gang dens udseende ændres. Når zoom
   // skifter stregtykkelsen på pister og lifter, ville de derfor lande oven på
@@ -1303,19 +1376,31 @@ export default function MapScreen({ navigation, route }) {
           showsCompass={false}
           toolbarEnabled={false}
           moveOnMarkerPress={false}
-          // Kortet kan ikke drejes eller vippes: nord er altid op, som på et
-          // pistekort, og zoom-niveauet kan regnes ud fra udsnittet.
-          rotateEnabled={false}
+          // Kortet kan drejes med to fingre (kompasknappen drejer tilbage),
+          // men ikke vippes: zoom-niveauet regnes ud fra udsnittet. Kortets
+          // eget kompas ville ligge bag søgefeltet, så appen har sit eget.
+          rotateEnabled
           pitchEnabled={false}
           // Ingen grænse for at zoome ud: på iOS hopper kortet tilbage, når en
           // grænse rammes, og det ligner en fejl. "Reset map" fører hjem igen.
           maxZoomLevel={18}
           onMapReady={onMapReady}
           onPress={onMapPress}
+          onRegionChange={onRegionChange}
           onRegionChangeComplete={onRegionChangeComplete}
         >
           {/* Rækkefølgen her er lagenes rækkefølge, nederst først. zIndex gør
               det samme på Android; på iOS er det rækkefølgen, der tæller. */}
+          {baseMap === 'terrain' && (
+            <Polygon
+              coordinates={washCoordinates}
+              fillColor={CLOSE_UP_WASH}
+              strokeColor="transparent"
+              strokeWidth={0}
+              tappable={false}
+              zIndex={-4}
+            />
+          )}
           {baseMap === 'terrain' && (
             <UrlTile
               urlTemplate={snowTerrain}
@@ -1662,6 +1747,34 @@ export default function MapScreen({ navigation, route }) {
         {!searching ? (
           <View style={styles.mapBottom} pointerEvents="box-none">
             <View style={styles.mapButtons} pointerEvents="box-none">
+              {/* Kompas: kun når kortet er drejet. Den røde spids peger mod nord. */}
+              {heading !== 0 ? (
+                <TouchableOpacity
+                  style={styles.mapButton}
+                  onPress={faceNorth}
+                  accessibilityRole="button"
+                  accessibilityLabel="Turn the map north up"
+                >
+                  <Animated.View
+                    style={[
+                      styles.compassNeedle,
+                      {
+                        transform: [
+                          {
+                            rotate: needle.interpolate({
+                              inputRange: [0, 360],
+                              outputRange: ['0deg', '-360deg'],
+                            }),
+                          },
+                        ],
+                      },
+                    ]}
+                  >
+                    <View style={styles.compassNorth} />
+                    <View style={styles.compassSouth} />
+                  </Animated.View>
+                </TouchableOpacity>
+              ) : null}
               <TouchableOpacity
                 style={[styles.mapButton, legendOpen && styles.mapButtonActive]}
                 onPress={() => setLegendOpen((open) => !open)}

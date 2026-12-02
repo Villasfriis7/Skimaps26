@@ -1151,6 +1151,30 @@ export const styles = StyleSheet.create({
   mapButtonActive: {
     backgroundColor: colors.primary,
   },
+  // Kompasnålen: to trekanter spids mod spids - rød mod nord, grå mod syd.
+  compassNeedle: {
+    alignItems: 'center',
+  },
+  compassNorth: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderBottomWidth: 14,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderBottomColor: '#d32f2f',
+  },
+  compassSouth: {
+    width: 0,
+    height: 0,
+    borderLeftWidth: 6,
+    borderRightWidth: 6,
+    borderTopWidth: 14,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+    borderTopColor: '#9aa7ae',
+  },
   mapCard: {
     backgroundColor: colors.white,
     borderRadius: 16,

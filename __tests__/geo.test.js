@@ -107,3 +107,51 @@ describe('regionForCoordinates', () => {
     expect(region).toEqual({ latitude: 46.0, longitude: 7.0, latitudeDelta: 0.006, longitudeDelta: 0.006 });
   });
 });
+
+// DREJET KORT: et drejet kort melder kassen om det, man ser. uprightRegion()
+// regner tilbage til udsnittet med nord op i samme zoom.
+describe('uprightRegion - samme zoom, uanset hvordan kortet er drejet', () => {
+  const { uprightRegion, regionAspect } = require('../utils/geo');
+  // Et udsnit som på en telefon i Val Thorens: 0.02 grader højt, højde/bredde 2.
+  const latitude = 45.3;
+  const shrink = Math.cos((latitude * Math.PI) / 180);
+  const upright = { latitude, longitude: 6.58, latitudeDelta: 0.02, longitudeDelta: 0.01 / shrink };
+  const aspect = regionAspect(upright);
+
+  // Kassen (nord op) om det samme udsnit drejet `degrees` grader.
+  const boxFor = (degrees) => {
+    const radians = (degrees * Math.PI) / 180;
+    const cos = Math.abs(Math.cos(radians));
+    const sin = Math.abs(Math.sin(radians));
+    const width = 0.01;
+    const height = 0.02;
+    return {
+      latitude,
+      longitude: 6.58,
+      latitudeDelta: width * sin + height * cos,
+      longitudeDelta: (width * cos + height * sin) / shrink,
+    };
+  };
+
+  test('højde/bredde måles på udsnittet', () => {
+    expect(aspect).toBeCloseTo(2, 6);
+  });
+
+  test('nord op: udsnittet er uændret', () => {
+    expect(uprightRegion(upright, 0, aspect)).toBe(upright);
+    expect(uprightRegion(upright, 359.8, aspect)).toBe(upright);
+    expect(uprightRegion(upright, undefined, aspect)).toBe(upright);
+  });
+
+  test.each([10, 45, 90, 137, 180, 250, 315])('drejet %i grader: samme udsnit som med nord op', (degrees) => {
+    const result = uprightRegion(boxFor(degrees), degrees, aspect);
+    expect(result.latitudeDelta).toBeCloseTo(upright.latitudeDelta, 6);
+    expect(result.longitudeDelta).toBeCloseTo(upright.longitudeDelta, 6);
+    expect(result.latitude).toBe(latitude);
+  });
+
+  test('uden et kendt højde/bredde-forhold gættes der ikke', () => {
+    const box = boxFor(45);
+    expect(uprightRegion(box, 45, 0)).toBe(box);
+  });
+});
