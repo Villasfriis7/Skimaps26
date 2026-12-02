@@ -1226,10 +1226,11 @@ export default function MapScreen({ navigation, route }) {
 
   // Er kortet flyttet væk fra skiområdet eller zoomet helt ud? Så tilbyder
   // "Reset map" vejen hjem.
+  const zoomedFarOut = region.latitudeDelta > resortRegion.latitudeDelta * 3;
   const farFromResort =
     Math.abs(region.latitude - resortRegion.latitude) > resortRegion.latitudeDelta ||
     Math.abs(region.longitude - resortRegion.longitude) > resortRegion.longitudeDelta ||
-    region.latitudeDelta > resortRegion.latitudeDelta * 3;
+    zoomedFarOut;
   // Én knap tilbage til det normale: filtre, terrænkort og - hvis man er
   // faret vild - skiområdet i billedet.
   const resetMap = () => {
@@ -1266,7 +1267,8 @@ export default function MapScreen({ navigation, route }) {
           // pistekort, og zoom-niveauet kan regnes ud fra udsnittet.
           rotateEnabled={false}
           pitchEnabled={false}
-          minZoomLevel={9}
+          // Ingen grænse for at zoome ud: på iOS hopper kortet tilbage, når en
+          // grænse rammes, og det ligner en fejl. "Reset map" fører hjem igen.
           maxZoomLevel={18}
           onMapReady={onMapReady}
           onPress={onMapPress}
@@ -1317,8 +1319,10 @@ export default function MapScreen({ navigation, route }) {
           )}
 
           {/* Vores egne bynavne for skiområdets byer. På satellit er telefonens
-              egne stednavne tydelige nok. */}
+              egne stednavne tydelige nok. Zoomet langt ud ville de ligge
+              oven i hinanden, så dér vises de ikke. */}
           {baseMap === 'terrain' &&
+            !zoomedFarOut &&
             towns.map((town) => (
               <Marker
                 key={town.id}
