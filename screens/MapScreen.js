@@ -158,8 +158,12 @@ function zoomLevelFor(region) {
   if (region.latitudeDelta > 0.03) return 'mid';
   return 'near';
 }
-const PISTE_WIDTH = { far: 3, mid: 3.5, near: 5 };
-const LIFT_WIDTH = { far: 1.5, mid: 2, near: 3 };
+// 'mid' og 'near' har samme stregtykkelse med vilje: hver gang en streg skifter
+// udseende, fjerner kortet den og tegner den igen, så et skift mellem de to
+// trin (fx når navigationen zoomer ind) fik alle pister og lifter til at
+// blinke. Kun oversigten ('far') har tyndere streger.
+const PISTE_WIDTH = { far: 3, mid: 4.5, near: 4.5 };
+const LIFT_WIDTH = { far: 1.5, mid: 2.5, near: 2.5 };
 // Omtrentlig køretid for en lift (m/s), kun til info-kortet.
 const LIFT_SPEED = { gondola: 5, cable_car: 7, mixed_lift: 5, chair_lift: 4, platter: 3, drag_lift: 3 };
 // Lifter, hvis navn også vises på mellem-zoom (de store, man orienterer sig efter).
@@ -625,18 +629,8 @@ export default function MapScreen({ navigation, route }) {
   const onMapTouchMove = () => {
     drag.current = { moved: true, at: Date.now() };
   };
-  const onRegionChangeComplete = async (next, details) => {
-    const byHand =
-      details?.isGesture === true || (drag.current.moved && Date.now() - drag.current.at < 2500);
-    drag.current.moved = false;
-    if (byHand) {
-      userMoved.current = true;
-      if (navRef.current === 'follow') setNav('paused');
-    }
-    const id = ++headingCheck.current.id;
-    const turn = await readHeading();
-    // Er der kommet et nyere udsnit, mens vi spurgte kortet? Så gælder det.
-    if (id !== headingCheck.current.id) return;
+  // Læg et udsnit (som kortet melder det) og kortets drejning ind i appens tilstand.
+  const applyRegion = (next, turn) => {
     const north = turn < 0.5 || turn > 359.5;
     if (north) aspect.current = regionAspect(next);
     // Drejet melder kortet en større kasse end det, man ser. Zoom, klynger og
@@ -649,6 +643,61 @@ export default function MapScreen({ navigation, route }) {
     setRegion(upright);
     setViewBox(next);
   };
+
+  // NÅR APPEN SELV FLYTTER KORTET
+  // Kortet melder sit udsnit midt i en animation (og nogle gange slet ikke,
+  // når den er færdig). Tog vi det for gode varer, blev alle linjer og skilte
+  // tegnet om, mens kameraet stadig var i bevægelse - det hakkede, og
+  // kompasset fik en forkert retning. Derfor: mens en flytning, appen selv
+  // har sat i gang, kører, ses der bort fra kortets meldinger, og når den er
+  // slut, spørger vi kortet én gang, hvad det faktisk viser.
+  const settle = useRef({ until: 0, timer: null });
+  const syncFromMap = async () => {
+    if (!mapRef.current) return;
+    const id = ++headingCheck.current.id;
+    try {
+      const [box, turn] = await Promise.all([mapRef.current.getMapBoundaries(), readHeading()]);
+      if (id !== headingCheck.current.id) return;
+      const { northEast, southWest } = box;
+      applyRegion(
+        {
+          latitude: (northEast.latitude + southWest.latitude) / 2,
+          longitude: (northEast.longitude + southWest.longitude) / 2,
+          latitudeDelta: Math.abs(northEast.latitude - southWest.latitude),
+          longitudeDelta: Math.abs(northEast.longitude - southWest.longitude),
+        },
+        turn
+      );
+    } catch {
+      // Kortet er væk (fanen er lukket) - så er der intet at rette.
+    }
+  };
+  const settleAfter = (ms) => {
+    settle.current.until = Date.now() + ms;
+    clearTimeout(settle.current.timer);
+    settle.current.timer = setTimeout(syncFromMap, ms + 250);
+  };
+  const settleRef = useRef(settleAfter);
+  settleRef.current = settleAfter;
+  useEffect(() => () => clearTimeout(settle.current.timer), []);
+
+  const onRegionChangeComplete = async (next, details) => {
+    const byHand =
+      details?.isGesture === true || (drag.current.moved && Date.now() - drag.current.at < 2500);
+    drag.current.moved = false;
+    if (byHand) {
+      userMoved.current = true;
+      if (navRef.current === 'follow') setNav('paused');
+    } else if (Date.now() < settle.current.until) {
+      // Midt i en flytning, appen selv har startet - se ovenfor.
+      return;
+    }
+    const id = ++headingCheck.current.id;
+    const turn = await readHeading();
+    // Er der kommet et nyere udsnit, mens vi spurgte kortet? Så gælder det.
+    if (id !== headingCheck.current.id) return;
+    applyRegion(next, turn);
+  };
   // Hvilken vej brugeren kigger (telefonens kompas - eller ned ad pisten for
   // demo-placeringen). Keglen på den blå prik drejes med kompasset minus
   // kortets egen drejning, så den også passer, når kortet er drejet.
@@ -657,6 +706,7 @@ export default function MapScreen({ navigation, route }) {
     if (navRef.current === 'follow') setNav('paused');
     needle.setValue(0);
     setHeading(0);
+    settleAfter(300);
     mapRef.current?.animateCamera({ heading: 0 }, { duration: 300 });
   };
   // Pist-skiltene vælges efter udsnittet, men kun zoomet ind. Længere ude er
@@ -722,6 +772,7 @@ export default function MapScreen({ navigation, route }) {
     if (navRef.current === 'follow') setNav('paused');
     lastMove.current = { region: next, at: Date.now() };
     if (mapReady.current && mapRef.current) {
+      settleRef.current(600);
       mapRef.current.animateToRegion(next, 600);
     } else {
       pendingRegion.current = next;
@@ -1380,6 +1431,7 @@ export default function MapScreen({ navigation, route }) {
     const atRoute = location && (activeRoute.start?.choice === 'location' || progress?.onRoute);
     const center = atRoute ? location : activeRoute.coordinates[0];
     const metersPerPoint = 156543.03392 * Math.cos((center.latitude * Math.PI) / 180);
+    settleAfter(duration);
     mapRef.current.animateCamera(
       {
         center: { latitude: center.latitude, longitude: center.longitude },
