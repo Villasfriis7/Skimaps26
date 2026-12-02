@@ -1,7 +1,8 @@
 import { buildModel, modelFor } from '../utils/resortModel';
 import { bundledResorts, bundledResort } from '../data/resorts';
 import { verbier } from '../data/resorts/verbier';
-import { findRoute } from '../utils/routing';
+import { findRoute, isOnNetwork } from '../utils/routing';
+import { pisteKind } from '../utils/pistes';
 import { placeCategory } from '../utils/places';
 import { distanceMeters } from '../utils/geo';
 import { miniResort, places, pt, V, T, M, gondola, chair } from './helpers/miniResort';
@@ -367,6 +368,58 @@ describe.each(bundledResorts.map((item) => [item.name, item]))('indbygget områd
     expect(model.featured.length).toBeGreaterThan(0);
     expect(model.featured.length).toBeLessThanOrEqual(5);
     expect(model.pisteGroups.length).toBeLessThanOrEqual(resort.pistes.length);
+  });
+
+  // Demo-placeringen (context/LocationContext.js) skal kunne bruges som
+  // "din position" overalt: på en pist, i selve området og med en vej hjem.
+  test('demo-placeringen ligger på en pist, og der er en rute derfra til hovedliften', () => {
+    const demo = model.demoLocation;
+    expect(demo).toBeTruthy();
+    expect(pisteKind(demo.piste)).toBe('downhill');
+    expect(['novice', 'easy', 'intermediate']).toContain(demo.piste.difficulty);
+    expect(demo.piste.coordinates.some((point) => distanceMeters(point, demo) < 1)).toBe(true);
+    expect(distanceMeters(demo, resort.region)).toBeLessThan(30000);
+
+    const graph = model.getGraph();
+    expect(isOnNetwork(graph, demo)).toBe(true);
+    const home = findRoute(graph, demo, model.liftBottom(model.defaultLift), {
+      skill: 'intermediate',
+      convention: model.convention,
+    });
+    expect(home).toBeTruthy();
+    expect(home.steps.length).toBeGreaterThan(0);
+  });
+
+  test('hvert sted har et fast billednummer, og naboer i listen får ikke det samme', () => {
+    // Listerne sorteres fra brugerens position - i en demo er det demo-placeringen.
+    const base = model.demoLocation;
+    const eating = model.allPlaces
+      .filter((place) => placeCategory(place) === 'restaurant')
+      .sort((a, b) => distanceMeters(a, base) - distanceMeters(b, base));
+    // De udvalgte steder på forsiden får deres eget nummer (se næste test).
+    const featuredIds = new Set(model.featured.map((place) => place.id));
+    eating.forEach((place, index) => {
+      if (!featuredIds.has(place.id)) expect(model.photoNumber(place)).toBe(index);
+    });
+  });
+
+  test('de udvalgte steder på forsiden får hvert sit billednummer inden for kategorien', () => {
+    const seen = new Set();
+    for (const place of model.featured) {
+      const key = `${placeCategory(place)}:${model.photoNumber(place)}`;
+      expect(seen.has(key)).toBe(false);
+      seen.add(key);
+    }
+  });
+});
+
+describe('demo-placering og billednumre på det lille, opdigtede skiområde', () => {
+  test('et område uden pister har ingen demo-placering', () => {
+    expect(buildModel({ id: 'bare', name: 'Bare', lifts: [gondola], pistes: [] }).demoLocation).toBeNull();
+  });
+
+  test('et sted, modellen ikke kender, får billede nummer 0', () => {
+    expect(buildModel(miniResort()).photoNumber({ id: 'ukendt' })).toBe(0);
   });
 });
 

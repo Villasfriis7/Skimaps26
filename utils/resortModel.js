@@ -75,6 +75,37 @@ function demoFriends({ allPlaces, defaultLift, liftBottom }) {
   return DEMO_FRIENDS.map((friend, i) => (spots[i] ? { ...friend, ...spots[i] } : null)).filter(Boolean);
 }
 
+// DEMO-PLACERING
+//
+// I en demo står ingen i skiområdet. Så kan appen vise brugeren på en pist i
+// stedet (context/LocationContext.js): midt på en let, navngivet pist tæt på
+// toppen af hovedliften - dér, man typisk står efter den første tur op.
+// Punktet er et af pistens egne punkter, så rutefindingen kan starte derfra.
+// Virker i alle områder, fordi det kun bruger lift- og pistedataene.
+const DEMO_EASE = ['easy', 'intermediate', 'advanced'];
+const DEMO_MIN_PISTE_M = 300;
+// En sværere pist vælges kun, hvis den lette ligger mere end 1 km længere væk
+// pr. trin; en pist uden navn "koster" 500 m.
+const DEMO_HARDER_M = 1000;
+const DEMO_UNNAMED_M = 500;
+
+function pickDemoLocation(pistes, near) {
+  let best = null;
+  for (const piste of pistes) {
+    if (pisteKind(piste) !== 'downhill') continue;
+    const ease = DEMO_EASE.indexOf(piste.difficulty === 'novice' ? 'easy' : piste.difficulty);
+    if (ease < 0 || lineLengthMeters(piste.coordinates) < DEMO_MIN_PISTE_M) continue;
+    const point = piste.coordinates[Math.floor(piste.coordinates.length / 2)];
+    const score =
+      (near ? distanceMeters(point, near) : 0) +
+      ease * DEMO_HARDER_M +
+      (cleanPisteName(piste.name) ? 0 : DEMO_UNNAMED_M);
+    if (!best || score < best.score) best = { score, point, piste };
+  }
+  if (!best) return null;
+  return { latitude: best.point.latitude, longitude: best.point.longitude, piste: best.piste };
+}
+
 // VEJR OPPE PÅ BJERGET
 //
 // Brugertests viste, at skiløbere vil kende vind, temperatur og sne dér, hvor
@@ -311,6 +342,37 @@ export function buildModel(resort) {
 
   const friends = resort.friends || demoFriends({ allPlaces, defaultLift, liftBottom });
 
+  const demoLocation = pickDemoLocation(
+    pistes,
+    defaultLift ? stations.find((s) => s.lift.id === defaultLift.id && s.end === 'top') : null
+  );
+
+  // Eksempelbilleder (utils/photos.js): hvert sted får et nummer, og billedet
+  // vælges ud fra det. Numrene deles ud inden for hver kategori i rækkefølge
+  // efter afstand til demo-placeringen. Listerne er som standard sorteret
+  // "nærmeste først" derfra, så de ikke viser det samme billede to gange i træk.
+  const photoNumbers = new Map();
+  const photoBase = demoLocation || (defaultLift ? liftBottom(defaultLift) : resort.region);
+  const perCategory = new Map();
+  for (const place of [...allPlaces].sort((a, b) => distanceMeters(a, photoBase) - distanceMeters(b, photoBase))) {
+    const category = placeCategory(place);
+    const number = perCategory.get(category) || 0;
+    photoNumbers.set(place.id, number);
+    perCategory.set(category, number + 1);
+  }
+  // Explore: håndplukkede steder, hvis området har nogen - ellers de bedst
+  // beskrevne spisesteder. De står side om side på forsiden og får derfor
+  // hvert sit billede (de håndplukkede vælger selv med `photo`).
+  const featured = pois.length ? pois : bestDocumented(allPlaces);
+  const featuredSoFar = new Map();
+  for (const place of featured) {
+    const category = placeCategory(place);
+    const number = featuredSoFar.get(category) || 0;
+    photoNumbers.set(place.id, number);
+    featuredSoFar.set(category, number + 1);
+  }
+  const photoNumber = (place) => photoNumbers.get(place.id) || 0;
+
   // Vejret vises som "i landsbyen". Verbier har sit punkt skrevet ind; i
   // hentede områder er landsbyen dér, hvor hovedliften starter (den lavest
   // liggende lift kan være en dalstation langt fra byen).
@@ -343,11 +405,12 @@ export function buildModel(resort) {
     toilets: resort.toilets || [],
     partners: resort.partners || [],
     friends,
+    // Et punkt på en let pist, som appen kan vise brugeren på i en demo.
+    demoLocation,
+    photoNumber,
     allPlaces,
     findPlace,
-    // Explore: håndplukkede steder, hvis området har nogen - ellers de bedst
-    // beskrevne spisesteder.
-    featured: pois.length ? pois : bestDocumented(allPlaces),
+    featured,
     curated: pois.length > 0,
     nearestLiftStation,
     liftBottom,

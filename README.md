@@ -41,10 +41,27 @@ og denne README er på dansk.
   "Then" på rutekortet ud fra ens position. Detaljesiden for et sted fortæller, hvor svært det
   er at komme derhen ("Needs a red piste", "27 min by lift - no skiing needed").
 - **Friends** - venneliste (eksempeldata, da appen ikke har login endnu). Vennerne vises på
-  kortet, og afstanden til dem regnes ud fra din egen position.
+  kortet med profilbilleder, og afstanden til dem regnes ud fra din egen position.
 - **Partners** - rabatter hos lokale partnere, filtrérbart efter kategori. Tilbuddene er
   eksempler - der er ingen rigtige aftaler endnu, og det står også i appen.
-- **Profile** - demo-profil, skiniveau og **gemte steder** (rigtige, se nedenfor).
+- **Profile** - demo-profil, skiniveau, **gemte steder** (rigtige, se nedenfor) og kontakten
+  "Demo location".
+
+## Demo: placering og billeder
+
+Appen bliver mest vist frem langt fra et skiområde, så to ting er lavet til demoen:
+
+- **Demo-placering:** Står man ikke i det valgte skiområde, viser appen en blå prik på en let
+  pist tæt på toppen af hovedliften, og "your location" i ruter, afstande og søgning bruger
+  den. Punktet findes ud fra områdets lift- og pistedata, så det virker i alle skiområder.
+  Står man faktisk i området (under 30 km fra midten), bruges den rigtige position.
+  Kan slås fra under Profile. Se `context/LocationContext.js` og `pickDemoLocation` i
+  `utils/resortModel.js`.
+- **Eksempelbilleder:** Steder vises med et foto i lister, på kortets info-kort, på Explore
+  og øverst på detaljesiden. Fotoene er 18 frit licenserede billeder (restauranter, caféer,
+  barer, hoteller, skiudlejning), og de viser **ikke** stederne selv - OpenStreetMap har
+  ingen billeder. Det står som "Example photo" på detaljesiden. Vennerne har portrætter fra
+  randomuser.me. Se `utils/photos.js` og `assets/photos/CREDITS.md`.
 
 ## Skift af skiområde
 
@@ -95,6 +112,7 @@ og påstigning), og appen ved ikke, om en lift eller pist er åben i dag.
   gemme det. Gemte steder gemmes lokalt med `AsyncStorage` og huskes, selv efter appen
   lukkes og genåbnes (se `context/SavedPlacesContext.js`).
 - **Position:** Brugerens GPS-position via `expo-location` (se `context/LocationContext.js`).
+  Uden for skiområdet bruges demo-placeringen, hvis den er slået til (se ovenfor).
 - **Kort-/stedsdata:** For Verbier er lifter, pister, steder og toiletter hentet fra
   OpenStreetMap og OpenSkiMap.org's åbne datasæt under research-fasen af projektet. Andre
   skiområder hentes af appen selv fra de samme kilder. Steder og toiletter er
@@ -124,6 +142,10 @@ Mock-data (opdigtet eksempeldata): venner, partner-rabatter og brugerprofilen.
   gratis og uden API-nøgle, men med en fair use-grænse.
 - Nederst ligger Apple Maps (iOS) eller Google Maps (Android), som krediteres af kortet selv.
 - Vejr- og højdedata fra [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
+- Eksempelbilleder af steder fra [Wikimedia Commons](https://commons.wikimedia.org) under
+  frie licenser; fotograf, licens og link for hvert billede står i
+  [assets/photos/CREDITS.md](assets/photos/CREDITS.md). Portrætter fra
+  [randomuser.me](https://randomuser.me).
 
 Alle krediteres også inde i appen (under kortet, med links ved tryk, og på vejrsiden).
 
@@ -139,6 +161,7 @@ Alle krediteres også inde i appen (under kortet, med links ved tryk, og på vej
 ## Mappestruktur
 
 - `screens/` - én fil pr. skærm
+- `components/` - små fælles byggeklodser (billeder af steder, profilbilleder)
 - `context/` - delt tilstand: valgt skiområde, gemte steder, position og aktiv rute
 - `utils/` - ren logik uden UI: rutefinding, søgning, afstande, åbningstider, links, oprydning
   i data, hentning og lagring af skiområder. `utils/resortModel.js` samler alt, appen ved om

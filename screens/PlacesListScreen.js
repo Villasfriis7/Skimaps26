@@ -13,6 +13,7 @@ import { skillLabel } from '../utils/pistes';
 import { distanceMeters, formatDistance, formatDuration } from '../utils/geo';
 import { isOpenNow } from '../utils/openingHours';
 import { useBottomSpace } from '../utils/safeArea';
+import { PlaceThumb } from '../components/Photos';
 import { styles, colors } from '../styles/styles';
 
 // "Hvor kan vi spise?" som en liste i stedet for et kort fuldt af prikker:
@@ -163,9 +164,7 @@ export default function PlacesListScreen({ navigation, route }) {
         onPress={() => navigation.navigate('POIDetail', { poi: place })}
         accessibilityRole="button"
       >
-        <View style={[styles.rowTile, { backgroundColor: meta.bg }]}>
-          <Ionicons name={meta.icon} size={20} color={meta.color} />
-        </View>
+        <PlaceThumb place={place} />
         <View style={styles.rowTextWrap}>
           <Text style={styles.rowTitle}>{place.name}</Text>
           <Text style={styles.rowSubtitle}>

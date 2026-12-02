@@ -12,6 +12,7 @@ import {
   Linking,
   ActivityIndicator,
   BackHandler,
+  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
@@ -38,6 +39,8 @@ import {
 import { groupCoordinates } from '../utils/pisteGroups';
 import { search } from '../utils/search';
 import { isOpenNow } from '../utils/openingHours';
+import { friendPhoto } from '../utils/photos';
+import { PlaceThumb, Avatar } from '../components/Photos';
 import {
   distanceMeters,
   lineLengthMeters,
@@ -264,11 +267,15 @@ function placeSubtitle(model, place) {
 
 // Ét info-kort nederst på kortet. Alle typer (sted, lift, pist, ven, toilet,
 // rute) bruger samme opbygning: titel + luk-knap øverst, handlinger nederst.
-function MapCard({ icon, iconColor, title, subtitle, accent, onClose, closeLabel, body, children }) {
+// `image` er et billede (stedets foto, vennens profilbillede) i stedet for ikonet.
+function MapCard({ icon, iconColor, image, title, subtitle, accent, onClose, closeLabel, body, children }) {
   return (
     <View style={[styles.mapCard, accent && { borderLeftWidth: 4, borderLeftColor: accent }]}>
       <View style={styles.mapCardTop}>
-        {icon ? <Ionicons name={icon} size={20} color={iconColor || colors.primary} style={styles.mapCardIcon} /> : null}
+        {image || null}
+        {!image && icon ? (
+          <Ionicons name={icon} size={20} color={iconColor || colors.primary} style={styles.mapCardIcon} />
+        ) : null}
         <View style={styles.mapCardText}>
           <Text style={styles.mapCardTitle} numberOfLines={2} maxFontSizeMultiplier={1.4}>
             {title}
@@ -291,6 +298,58 @@ function MapCard({ icon, iconColor, title, subtitle, accent, onClose, closeLabel
       {body || null}
       {children ? <View style={styles.mapCardActions}>{children}</View> : null}
     </View>
+  );
+}
+
+// En ven på kortet: profilbilledet i en cirkel med hvid kant (forbogstavet,
+// hvis vennen ikke har et billede).
+//
+// Kortet tegner en markør én gang og genbruger tegningen
+// (tracksViewChanges={false}) - ellers bliver kortet tungt. Men et billede er
+// ikke indlæst i det øjeblik, markøren tegnes første gang, og så ville
+// cirklen stå tom. Markøren følger derfor med, til billedet er der, og et
+// øjeblik efter.
+function FriendMarker({ friend, small, onPress }) {
+  const photo = friendPhoto(friend);
+  const [settled, setSettled] = useState(!photo);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const onLoad = () => {
+    timer.current = setTimeout(() => setSettled(true), 300);
+  };
+  return (
+    <Marker
+      coordinate={{ latitude: friend.latitude, longitude: friend.longitude }}
+      anchor={{ x: 0.5, y: 0.5 }}
+      zIndex={14}
+      tracksViewChanges={!settled}
+      onPress={() => onPress('friend', friend)}
+    >
+      <View style={small ? styles.markerHitSmall : styles.markerHit} collapsable={false}>
+        <View
+          style={[
+            styles.friendMarker,
+            small && styles.friendMarkerSmall,
+            { backgroundColor: friend.color, opacity: friend.online ? 1 : 0.6 },
+          ]}
+        >
+          {photo ? (
+            <Image
+              source={photo}
+              style={styles.friendMarkerPhoto}
+              resizeMode="cover"
+              fadeDuration={0}
+              onLoad={onLoad}
+              onError={onLoad}
+            />
+          ) : (
+            <Text style={[styles.friendMarkerText, small && styles.friendMarkerTextSmall]} maxFontSizeMultiplier={1.2}>
+              {friend.initials}
+            </Text>
+          )}
+        </View>
+      </View>
+    </Marker>
   );
 }
 
@@ -1026,32 +1085,13 @@ export default function MapScreen({ navigation, route }) {
     () =>
       active.friends
         ? friends.map((friend) => (
-            <Marker
+            <FriendMarker
               key={`${friend.id}-${level === 'far' ? 'small' : 'full'}`}
-              coordinate={{ latitude: friend.latitude, longitude: friend.longitude }}
-              anchor={{ x: 0.5, y: 0.5 }}
-              zIndex={14}
-              tracksViewChanges={false}
-              onPress={() => select('friend', friend)}
-            >
-              {/* I oversigten er vennerne små, så de ikke dækker lifterne. */}
-              <View style={level === 'far' ? styles.markerHitSmall : styles.markerHit} collapsable={false}>
-                <View
-                  style={[
-                    styles.friendMarker,
-                    level === 'far' && styles.friendMarkerSmall,
-                    { backgroundColor: friend.color, opacity: friend.online ? 1 : 0.6 },
-                  ]}
-                >
-                  <Text
-                    style={[styles.friendMarkerText, level === 'far' && styles.friendMarkerTextSmall]}
-                    maxFontSizeMultiplier={1.2}
-                  >
-                    {friend.initials}
-                  </Text>
-                </View>
-              </View>
-            </Marker>
+              friend={friend}
+              // I oversigten er vennerne små, så de ikke dækker lifterne.
+              small={level === 'far'}
+              onPress={select}
+            />
           ))
         : null,
     [active.friends, select, level]
@@ -1155,7 +1195,7 @@ export default function MapScreen({ navigation, route }) {
       const saved = isSaved(item.id);
       return (
         <MapCard
-          icon={categoryMeta[placeCategory(item)]?.icon}
+          image={<PlaceThumb place={item} size={48} style={styles.mapCardImage} />}
           title={item.name}
           subtitle={placeSubtitle(model, item)}
           onClose={close}
@@ -1178,7 +1218,7 @@ export default function MapScreen({ navigation, route }) {
       const away = location ? ` · ${formatDistance(distanceMeters(location, item))} away` : '';
       return (
         <MapCard
-          icon="person-circle-outline"
+          image={<Avatar friend={item} size={44} style={styles.mapCardImage} />}
           title={item.name}
           // Vennerne er eksempler, indtil appen har login - det skal stå der,
           // hvor man møder dem, ikke kun på Friends-fanen.
@@ -1381,9 +1421,18 @@ export default function MapScreen({ navigation, route }) {
                   </View>
                 ) : selected.kind === 'friend' ? (
                   <View style={[styles.friendMarker, { backgroundColor: selectedPoint.color }]}>
-                    <Text style={styles.friendMarkerText} maxFontSizeMultiplier={1.2}>
-                      {selectedPoint.initials}
-                    </Text>
+                    {friendPhoto(selectedPoint) ? (
+                      <Image
+                        source={friendPhoto(selectedPoint)}
+                        style={styles.friendMarkerPhoto}
+                        resizeMode="cover"
+                        fadeDuration={0}
+                      />
+                    ) : (
+                      <Text style={styles.friendMarkerText} maxFontSizeMultiplier={1.2}>
+                        {selectedPoint.initials}
+                      </Text>
+                    )}
                   </View>
                 ) : (
                   <View style={styles.toiletMarker}>
@@ -1398,8 +1447,9 @@ export default function MapScreen({ navigation, route }) {
 
           {/* Brugeren selv. Telefonens egen blå prik ligger UNDER appens
               markører og forsvandt bag et toilet- eller café-ikon, lige når
-              man stod ved liften. Vores egen ligger øverst. */}
-          {permission === 'granted' && location ? (
+              man stod ved liften. Vores egen ligger øverst. Den vises også
+              for demo-placeringen (context/LocationContext.js). */}
+          {location ? (
             <Marker
               coordinate={location}
               anchor={{ x: 0.5, y: 0.5 }}

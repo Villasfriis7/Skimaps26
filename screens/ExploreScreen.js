@@ -9,6 +9,7 @@ import {
   AppState,
   Keyboard,
   RefreshControl,
+  Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
@@ -20,6 +21,7 @@ import { useResort } from '../context/ResortContext';
 import { useLocation } from '../context/LocationContext';
 import { placeCategory } from '../utils/places';
 import { search } from '../utils/search';
+import { placePhoto } from '../utils/photos';
 import { formatDistance, distanceMeters } from '../utils/geo';
 import { styles, colors } from '../styles/styles';
 
@@ -406,6 +408,8 @@ export default function ExploreScreen({ navigation }) {
             >
               {model.featured.map((poi) => {
                 const meta = categoryMeta[placeCategory(poi)] || categoryMeta.restaurant;
+                // Eksempelbillede for stedets kategori (utils/photos.js).
+                const photo = placePhoto(poi, model);
                 return (
                   <TouchableOpacity
                     key={poi.id}
@@ -413,18 +417,25 @@ export default function ExploreScreen({ navigation }) {
                     onPress={() => navigation.navigate('POIDetail', { poi })}
                     accessibilityRole="button"
                   >
-                    <View style={[styles.featuredTile, { backgroundColor: meta.bg }]}>
-                      <Ionicons name={poi.icon || meta.icon} size={24} color={meta.color} />
+                    {photo ? (
+                      <Image source={photo} style={styles.featuredPhoto} resizeMode="cover" accessible={false} />
+                    ) : null}
+                    <View style={styles.featuredBody}>
+                      {photo ? null : (
+                        <View style={[styles.featuredTile, { backgroundColor: meta.bg }]}>
+                          <Ionicons name={poi.icon || meta.icon} size={24} color={meta.color} />
+                        </View>
+                      )}
+                      <Text style={styles.featuredTitle} numberOfLines={1}>
+                        {poi.name}
+                      </Text>
+                      <Text style={styles.featuredSubtitle} numberOfLines={1}>
+                        {poi.tagline || meta.singular}
+                      </Text>
+                      <Text style={styles.featuredSubtitle} numberOfLines={2}>
+                        {nearLiftText(poi)}
+                      </Text>
                     </View>
-                    <Text style={styles.featuredTitle} numberOfLines={1}>
-                      {poi.name}
-                    </Text>
-                    <Text style={styles.featuredSubtitle} numberOfLines={1}>
-                      {poi.tagline || meta.singular}
-                    </Text>
-                    <Text style={styles.featuredSubtitle} numberOfLines={2}>
-                      {nearLiftText(poi)}
-                    </Text>
                   </TouchableOpacity>
                 );
               })}

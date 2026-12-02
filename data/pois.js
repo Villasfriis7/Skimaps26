@@ -14,9 +14,14 @@
 //
 // `replaces` er id'et på det samme sted i data/places.js, så stedet ikke
 // vises to gange på kortet eller i søgningen.
+//
+// `photo` er nummeret på stedets eksempelbillede (utils/photos.js), valgt så
+// de fem kort på Explore ikke ligner hinanden. Billederne viser ikke stederne
+// selv.
 export const pois = [
   {
     id: '1',
+    photo: 4,
     name: 'Le Rouge',
     category: 'restaurant',
     tagline: 'Restaurant & bar',
@@ -31,6 +36,7 @@ export const pois = [
   },
   {
     id: '2',
+    photo: 2,
     name: 'Chez Dany',
     category: 'restaurant',
     tagline: 'Mountain restaurant',
@@ -46,6 +52,7 @@ export const pois = [
   },
   {
     id: '3',
+    photo: 3,
     name: 'Le Carrefour',
     category: 'restaurant',
     tagline: 'Restaurant',
@@ -62,6 +69,7 @@ export const pois = [
   },
   {
     id: '4',
+    photo: 1,
     name: 'Cabane Mont Fort',
     category: 'restaurant',
     tagline: 'Mountain hut',
@@ -76,6 +84,7 @@ export const pois = [
   },
   {
     id: '5',
+    photo: 6,
     name: 'Le Dahu',
     category: 'restaurant',
     tagline: 'Mountain restaurant',

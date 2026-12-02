@@ -1,6 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Platform } from 'react-native';
 import * as Location from 'expo-location';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useResort } from './ResortContext';
+import { distanceMeters } from '../utils/geo';
 
 // Brugerens GPS-position, delt på tværs af appen (kortets "min position",
 // afstand til venner og startpunkt i rutefindingen).
@@ -9,7 +12,21 @@ import * as Location from 'expo-location';
 // bedt om lokationstilladelse - det gør vi her med expo-location.
 //   permission: 'undetermined' | 'granted' | 'denied'
 //   location:   { latitude, longitude } eller null, hvis vi ikke kender den
+//
+// DEMO-PLACERING
+// Appen bliver mest vist frem langt fra et skiområde, og så er der hverken en
+// blå prik på kortet, "70 m from you" eller en rute "fra din position". Derfor
+// kan appen stille brugeren på en pist i det valgte skiområde (punktet vælges
+// i utils/resortModel.js). Den rigtige position vinder altid, når brugeren
+// faktisk står i området, og demo-placeringen kan slås fra under Profile.
+//   demo:               true, når `location` er demo-placeringen
+//   demoLocationOn:     indstillingen (gemmes på telefonen, slået til fra start)
+//   setDemoLocationOn() skifter den
 const LocationContext = createContext(null);
+const DEMO_KEY = 'skimaps.demoLocation';
+// "I skiområdet" betyder det samme her som i resten af appen: under 30 km fra
+// områdets midte.
+const IN_RESORT_M = 30000;
 
 const LOCATE_TIMEOUT_MS = 10000;
 // På Android er "Balanced" kun wifi og mobilmaster - det kan være flere
@@ -20,8 +37,36 @@ const toPoint = (position) =>
   position ? { latitude: position.coords.latitude, longitude: position.coords.longitude } : null;
 
 export function LocationProvider({ children }) {
+  const { model } = useResort();
   const [permission, setPermission] = useState('undetermined');
-  const [location, setLocation] = useState(null);
+  // Telefonens rigtige position. Resten af appen får `location` længere nede.
+  const [gps, setGps] = useState(null);
+  const [demoLocationOn, setDemoState] = useState(true);
+
+  useEffect(() => {
+    AsyncStorage.getItem(DEMO_KEY)
+      .then((saved) => {
+        if (saved === 'off') setDemoState(false);
+      })
+      .catch(() => {});
+  }, []);
+  const setDemoLocationOn = useCallback((on) => {
+    setDemoState(on);
+    AsyncStorage.setItem(DEMO_KEY, on ? 'on' : 'off').catch(() => {});
+  }, []);
+
+  // Demo-punktet for det valgte skiområde - eller null, hvis det er slået fra.
+  const demoPoint = useMemo(() => {
+    const point = demoLocationOn ? model.demoLocation : null;
+    return point ? { latitude: point.latitude, longitude: point.longitude } : null;
+  }, [demoLocationOn, model]);
+  // Står brugeren selv i området, bruges den rigtige position.
+  const demoApplies = useCallback(
+    (real) => demoPoint !== null && !(real && distanceMeters(real, model.region) < IN_RESORT_M),
+    [demoPoint, model]
+  );
+  const demo = demoApplies(gps);
+  const location = demo ? demoPoint : gps;
 
   // Ved opstart: spørg IKKE brugeren om noget endnu - tjek bare, om vi
   // allerede har lov fra en tidligere session, og brug i så fald sidst kendte
@@ -34,7 +79,7 @@ export function LocationProvider({ children }) {
         if (cancelled || status !== 'granted') return;
         setPermission('granted');
         const last = await Location.getLastKnownPositionAsync();
-        if (!cancelled && last) setLocation(toPoint(last));
+        if (!cancelled && last) setGps(toPoint(last));
       } catch {
         // Ingen lokationstjeneste (fx web) - appen virker stadig uden.
       }
@@ -52,7 +97,7 @@ export function LocationProvider({ children }) {
     let cancelled = false;
     Location.watchPositionAsync(
       { accuracy: ACCURACY, distanceInterval: 20, timeInterval: 10000 },
-      (position) => setLocation(toPoint(position))
+      (position) => setGps(toPoint(position))
     )
       .then((sub) => {
         if (cancelled) sub.remove();
@@ -70,7 +115,7 @@ export function LocationProvider({ children }) {
   //   point:  positionen, eller null
   //   reason: null | 'denied' (ingen tilladelse) | 'unavailable' (ingen GPS-fix)
   // GPS'en får højst 10 sekunder; derefter bruges sidst kendte position.
-  const locate = useCallback(async () => {
+  const locateGps = useCallback(async () => {
     let status;
     try {
       ({ status } = await Location.requestForegroundPermissionsAsync());
@@ -97,16 +142,28 @@ export function LocationProvider({ children }) {
     }
     const point = toPoint(position);
     if (!point) return { point: null, reason: 'unavailable' };
-    setLocation(point);
+    setGps(point);
     return { point, reason: null };
   }, []);
+
+  // Det, skærmene kalder. Telefonen bliver stadig spurgt - kun sådan opdager
+  // appen, at brugeren faktisk står i skiområdet - men er de et andet sted
+  // (eller har sagt nej til lokation), er svaret demo-placeringen.
+  const locate = useCallback(async () => {
+    const shown = { point: demoPoint, reason: null, demo: true };
+    // Vi ved allerede, at telefonen er et andet sted: lad ikke brugeren vente
+    // på GPS'en. Positionen følges stadig i baggrunden (se ovenfor).
+    if (gps && demoApplies(gps)) return shown;
+    const result = await locateGps();
+    return demoApplies(result.point) ? shown : result;
+  }, [locateGps, demoApplies, demoPoint, gps]);
 
   // Kort form til de steder, der kun skal bruge positionen.
   const requestLocation = useCallback(async () => (await locate()).point, [locate]);
 
   const value = useMemo(
-    () => ({ permission, location, requestLocation, locate }),
-    [permission, location, requestLocation, locate]
+    () => ({ permission, location, requestLocation, locate, demo, demoLocationOn, setDemoLocationOn }),
+    [permission, location, requestLocation, locate, demo, demoLocationOn, setDemoLocationOn]
   );
 
   return <LocationContext.Provider value={value}>{children}</LocationContext.Provider>;

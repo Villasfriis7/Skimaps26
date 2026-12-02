@@ -235,6 +235,14 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 12,
   },
+  // Billede af et sted i lister og på kortets info-kort (components/Photos.js).
+  thumb: {
+    borderRadius: 12,
+    marginRight: 12,
+    backgroundColor: colors.fill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   rowTextWrap: {
     flex: 1,
   },
@@ -539,9 +547,18 @@ export const styles = StyleSheet.create({
     width: 176,
     backgroundColor: colors.white,
     borderRadius: 16,
-    padding: 14,
     marginRight: 12,
     ...cardShadow,
+  },
+  featuredPhoto: {
+    width: '100%',
+    height: 104,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    backgroundColor: colors.fill,
+  },
+  featuredBody: {
+    padding: 12,
   },
   featuredTile: {
     width: 44,
@@ -594,6 +611,35 @@ export const styles = StyleSheet.create({
   },
 
   // --- Detaljeside for et sted ------------------------------------------------
+  // Eksempelbilledet øverst på detaljesiden.
+  detailPhotoWrap: {
+    borderRadius: 16,
+    overflow: 'hidden',
+    marginBottom: 16,
+    backgroundColor: colors.fill,
+  },
+  detailPhoto: {
+    width: '100%',
+    height: 190,
+  },
+  photoTag: {
+    position: 'absolute',
+    left: 10,
+    bottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    borderRadius: 12,
+    paddingVertical: 4,
+    paddingHorizontal: 9,
+  },
+  photoTagText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.white,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
   detailHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1122,6 +1168,9 @@ export const styles = StyleSheet.create({
     marginRight: 10,
     marginTop: 2,
   },
+  mapCardImage: {
+    marginRight: 12,
+  },
   mapCardText: {
     flex: 1,
     paddingTop: 1,
@@ -1370,6 +1419,12 @@ export const styles = StyleSheet.create({
     borderColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  // Profilbilledet fylder cirklen inden for den hvide kant.
+  friendMarkerPhoto: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 16,
   },
   friendMarkerText: {
     color: colors.white,

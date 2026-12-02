@@ -14,6 +14,7 @@ import { defaultStart, easiestWay, reachText } from '../utils/reach';
 import { distanceMeters, formatDistance } from '../utils/geo';
 import { isOpenNow, formatOpeningHours } from '../utils/openingHours';
 import { websiteUrl, phoneUrl, openLink, mapsLink, hoursSearchLink } from '../utils/links';
+import { PlaceHero } from '../components/Photos';
 
 function InfoRow({ icon, children }) {
   return (
@@ -97,6 +98,8 @@ export default function POIDetailScreen({ navigation, route }) {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomSpace }]}>
       <StatusBar style="dark" />
+
+      <PlaceHero place={poi} />
 
       <View style={styles.detailHeader}>
         <View style={[styles.detailTile, { backgroundColor: meta.bg }]}>
@@ -216,7 +219,8 @@ export default function POIDetailScreen({ navigation, route }) {
       </View>
 
       <Text style={styles.footnote}>
-        Place details come from OpenStreetMap and can be out of date.
+        Place details come from OpenStreetMap and can be out of date. The photo is an example and does not show
+        this place.
       </Text>
     </ScrollView>
   );

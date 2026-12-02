@@ -1,10 +1,11 @@
 import React from 'react';
-import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, Switch } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useSavedPlaces } from '../context/SavedPlacesContext';
 import { useRoute } from '../context/RouteContext';
 import { useResort } from '../context/ResortContext';
+import { useLocation } from '../context/LocationContext';
 import { skillLevels } from '../utils/routing';
 import { skillLabel } from '../utils/pistes';
 import { styles, colors } from '../styles/styles';
@@ -15,7 +16,8 @@ import { styles, colors } from '../styles/styles';
 //
 // Det, der er rigtigt her: "Saved places" (AsyncStorage via
 // SavedPlacesContext) og "Skiing level", som er det niveau, rutefindingen
-// bruger og husker.
+// bruger og husker - og "Demo location", som stiller brugeren på en pist i
+// det valgte skiområde, når de ikke selv er der (context/LocationContext.js).
 const demoProfile = {
   name: 'Villas Friis',
   email: 'villas@example.com',
@@ -38,6 +40,7 @@ export default function ProfileScreen({ navigation }) {
   const { savedPlaces } = useSavedPlaces();
   const { skill, setSkill } = useRoute();
   const { resort, model } = useResort();
+  const { demoLocationOn, setDemoLocationOn } = useLocation();
 
   return (
     <SafeAreaView style={styles.tabScreen} edges={['top']}>
@@ -127,6 +130,29 @@ export default function ProfileScreen({ navigation }) {
               : 'The hardest piste a route may use. Routes never send you down anything harder.'}
           </Text>
         </View>
+
+        {model.demoLocation ? (
+          <View style={[styles.group, styles.row]}>
+            <View style={styles.rowTile}>
+              <Ionicons name={demoLocationOn ? 'locate' : 'locate-outline'} size={20} color={colors.primary} />
+            </View>
+            <View style={styles.rowTextWrap}>
+              <Text style={styles.rowTitle}>Demo location</Text>
+              <Text style={styles.rowSubtitle}>
+                {demoLocationOn
+                  ? `On - when you are not in ${resort.name}, the app places you on a piste there.`
+                  : 'Off - the app only uses your real position.'}
+              </Text>
+            </View>
+            <Switch
+              value={demoLocationOn}
+              onValueChange={setDemoLocationOn}
+              trackColor={{ true: colors.open, false: colors.border }}
+              thumbColor={colors.white}
+              accessibilityLabel="Demo location"
+            />
+          </View>
+        ) : null}
 
         <View style={[styles.group, styles.dimmed]}>
           {comingSoon.map((item, index) => (

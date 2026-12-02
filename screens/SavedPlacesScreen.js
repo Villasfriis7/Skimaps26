@@ -8,6 +8,7 @@ import { categoryMeta } from '../data/categoryMeta';
 import { placeCategory } from '../utils/places';
 import { formatDistance } from '../utils/geo';
 import { useBottomSpace } from '../utils/safeArea';
+import { PlaceThumb } from '../components/Photos';
 import { styles, colors } from '../styles/styles';
 
 const UNDO_MS = 6000;
@@ -99,9 +100,7 @@ export default function SavedPlacesScreen({ navigation }) {
                     onPress={() => navigation.navigate('POIDetail', { poi: item })}
                     accessibilityRole="button"
                   >
-                    <View style={[styles.rowTile, { backgroundColor: meta.bg }]}>
-                      <Ionicons name={meta.icon} size={20} color={meta.color} />
-                    </View>
+                    <PlaceThumb place={item} />
                     <View style={styles.rowTextWrap}>
                       <Text style={styles.rowTitle}>{item.name}</Text>
                       <Text style={styles.rowSubtitle}>

@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocation } from '../context/LocationContext';
 import { useResort } from '../context/ResortContext';
 import { distanceMeters, formatDistance } from '../utils/geo';
+import { Avatar } from '../components/Photos';
 import { styles, colors } from '../styles/styles';
 
 // Friends-fanen - vennerne er eksempeldata, da appen ikke har login eller
@@ -104,9 +105,7 @@ export default function FriendsScreen({ navigation }) {
                 accessibilityLabel={`${friend.name}, ${friend.status}, ${friend.online ? 'online' : 'offline'}. Show on the map`}
               >
                 <View style={styles.avatarWrap}>
-                  <View style={[styles.avatar, { backgroundColor: friend.color }, !friend.online && styles.dimmed]}>
-                    <Text style={styles.avatarText}>{friend.initials}</Text>
-                  </View>
+                  <Avatar friend={friend} style={!friend.online && styles.dimmed} />
                   {friend.online ? <View style={styles.onlineDot} /> : null}
                 </View>
                 <View style={styles.rowTextWrap}>
