@@ -1616,7 +1616,11 @@ export default function MapScreen({ navigation, route }) {
           {stationCircles}
           {selectedLines}
 
-          {/* Aktiv rute fra rutefindingen - hvid kant under en tydelig farve */}
+          {/* Aktiv rute fra rutefindingen - hvid kant under en tydelig farve.
+              Hele ruten tegnes i rutens farve (det, man selv kører). Oven på
+              den får lifterne samme mørke farve som lift-trinene i listen, og
+              gå-stykker bliver prikkede - ellers kan man ikke se, hvor man
+              står på ski, og hvor man bliver båret op. */}
           {activeRoute && activeRoute.coordinates.length > 1 && (
             <React.Fragment key={`route-${overlayEpoch}`}>
               <Polyline
@@ -1635,6 +1639,32 @@ export default function MapScreen({ navigation, route }) {
                 lineJoin="round"
                 zIndex={8}
               />
+              {activeRoute.steps
+                .filter((step) => step.kind === 'lift' && step.coordinates.length > 1)
+                .map((step) => (
+                  <Polyline
+                    key={`route-lift-${step.key}`}
+                    coordinates={step.coordinates}
+                    strokeColor={colors.primary}
+                    strokeWidth={6}
+                    lineCap="round"
+                    lineJoin="round"
+                    zIndex={9}
+                  />
+                ))}
+              {activeRoute.steps
+                .filter((step) => step.kind === 'walk' && step.coordinates.length > 1)
+                .map((step) => (
+                  <Polyline
+                    key={`route-walk-${step.key}`}
+                    coordinates={step.coordinates}
+                    strokeColor={colors.white}
+                    strokeWidth={4}
+                    lineCap="round"
+                    lineDashPattern={dashFor([1, 8])}
+                    zIndex={9}
+                  />
+                ))}
             </React.Fragment>
           )}
 
