@@ -366,6 +366,39 @@ describe('forbindelser mellem linjer', () => {
     expect(result.coordinates[0]).toEqual(T);
   });
 
+  test('samme pist før og efter en skjult stump står som ét trin, ikke to', () => {
+    // Pisten "6" er tegnet i to stykker med 80 m forbindelse uden navn imellem
+    // (som i Trysil, hvor ruten viste "Ski 6" to gange i træk).
+    const a = pt(46.012, 7.0);
+    const b = pt(46.0113, 7.0);
+    const upper = { id: 'six-a', name: '6', difficulty: 'easy', coordinates: [T, a] };
+    const stub = { id: 'stub', name: null, difficulty: 'easy', coordinates: [a, b] };
+    const lower = { id: 'six-b', name: '6', difficulty: 'easy', coordinates: [b, V] };
+    const graph = buildGraph({
+      lifts: [gondola],
+      pistes: [upper, stub, lower],
+      elevations: { gondola: [1500, 2200], 'six-a': [2200, 1900], stub: [1900, 1880], 'six-b': [1880, 1500] },
+    });
+    const result = route(graph, T, V, 'easy');
+    expect(lineLengthMeters(stub.coordinates)).toBeLessThan(200);
+    expect(kinds(result)).toEqual(['piste:6']);
+    // Trinnet er de to stykker af pisten; den skjulte stump tæller kun med i
+    // rutens samlede længde (som for andre skjulte stumper).
+    expect(result.steps[0].meters).toBeCloseTo(lineLengthMeters([T, a]) + lineLengthMeters([b, V]), 6);
+    expect(result.totalMeters).toBeCloseTo(lineLengthMeters([T, a, b, V]), 6);
+    // Trinnets linje dækker hele turen, så "Now" på kortet kan følge den.
+    expect(result.steps[0].coordinates[0]).toEqual(T);
+    expect(result.steps[0].coordinates[result.steps[0].coordinates.length - 1]).toEqual(V);
+  });
+
+  test('to forskellige pister efter hinanden står stadig hver for sig', () => {
+    const a = pt(46.012, 7.0);
+    const upper = { id: 'up', name: '6', difficulty: 'easy', coordinates: [T, a] };
+    const lower = { id: 'low', name: '7', difficulty: 'easy', coordinates: [a, V] };
+    const graph = buildGraph({ lifts: [gondola], pistes: [upper, lower], elevations: { gondola: [1500, 2200], up: [2200, 1900], low: [1900, 1500] } });
+    expect(kinds(route(graph, T, V, 'easy'))).toEqual(['piste:6', 'piste:7']);
+  });
+
   test('en flad pist (under 10 m fald) kan køres begge veje - den "forkerte" vej i halv fart', () => {
     const a = pt(46.02, 7.0);
     const b = pt(46.02, 7.02);

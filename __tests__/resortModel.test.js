@@ -192,10 +192,11 @@ describe('eksempel-venner i områder uden håndlavet indhold', () => {
   test('ellers stilles fire opdigtede venner ved rigtige steder i området', () => {
     const model = buildModel(miniResort());
     expect(model.friends.map((f) => f.name)).toEqual(['Emma', 'Lucas', 'Oliver', 'Sophie']);
-    const [village, onLift, mountain, bar] = model.friends;
+    const [village, skiing, mountain, bar] = model.friends;
     // Nærmeste spisested til hovedliften er L'Avalanche Café; længst væk er Back Hut.
     expect(village.status).toBe("At L'Avalanche Café");
-    expect(onLift.status).toBe('On the Village Gondola lift');
+    // Vennen "på ski" står på en navngivet pist, man kan køre hen til.
+    expect(skiing.status).toBe('Skiing Home Run');
     expect(mountain.status).toBe('At Back Hut');
     expect(bar.status).toBe('Last seen at Mont-Blanc Bar');
     for (const friend of model.friends) {
@@ -368,6 +369,29 @@ describe.each(bundledResorts.map((item) => [item.name, item]))('indbygget områd
     expect(model.featured.length).toBeGreaterThan(0);
     expect(model.featured.length).toBeLessThanOrEqual(5);
     expect(model.pisteGroups.length).toBeLessThanOrEqual(resort.pistes.length);
+  });
+
+  // Vennen "på ski" skal stå på en pist: stod de midt på en lift, sluttede
+  // ruten hen til dem med flere hundrede meter til fods (set i Trysil).
+  test('vennen på ski står på en pist, og der er en rute derhen', () => {
+    const skiing = model.friends.find((friend) => friend.status.startsWith('Skiing'));
+    if (item.id === 'verbier') return; // Verbier har sine egne, håndskrevne venner
+    if (!skiing) {
+      // Ingen pist i nærheden kan nås (Zermatt: mange pister hænger ikke
+      // sammen med lifterne i dataene). Så står vennen på hovedliften.
+      expect(item.name).toMatch(/^Zermatt/);
+      expect(model.friends.some((friend) => friend.status.startsWith('On the'))).toBe(true);
+      return;
+    }
+    const onPiste = model.pistes.some((piste) => piste.coordinates.some((point) => distanceMeters(point, skiing) < 1));
+    expect(onPiste).toBe(true);
+    const way = findRoute(model.getGraph(), model.demoLocation, skiing, {
+      skill: 'intermediate',
+      convention: model.convention,
+    });
+    expect(way).toBeTruthy();
+    const last = way.steps[way.steps.length - 1];
+    if (last && last.kind === 'walk') expect(last.meters).toBeLessThan(150);
   });
 
   // Demo-placeringen (context/LocationContext.js) skal kunne bruges som

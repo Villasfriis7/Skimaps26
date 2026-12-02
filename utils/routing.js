@@ -463,8 +463,8 @@ export function findRoute(graph, from, to, { skill = 'intermediate', convention 
   // allerede" om et sted 150 m væk.
   const visible = steps.some(worthListing) ? steps.filter(worthListing) : steps;
 
-  // Når en skjult pist-stump lå mellem to gå-stykker, står de nu lige efter
-  // hinanden i listen - slå dem sammen til ét.
+  // Når en skjult stump lå mellem to gå-stykker eller mellem to stykker af
+  // samme pist, står de nu lige efter hinanden i listen - slå dem sammen til ét.
   const listed = [];
   const absorb = (into, step) => {
     into.seconds += step.seconds;
@@ -475,6 +475,16 @@ export function findRoute(graph, from, to, { skill = 'intermediate', convention 
     const last = listed[listed.length - 1];
     const beforeLast = listed[listed.length - 2];
     if (last && last.kind === 'walk' && step.kind === 'walk') {
+      absorb(last, step);
+    } else if (
+      step.kind === 'piste' &&
+      last &&
+      last.kind === 'piste' &&
+      last.name === step.name &&
+      last.difficulty === step.difficulty
+    ) {
+      // Samme pist før og efter en skjult stump (et kort stykke uden navn
+      // eller et par skridt til fods): ellers stod "Ski 6" to gange i træk.
       absorb(last, step);
     } else if (step.kind === 'lift' && last && last.kind === 'lift' && sameLiftName(last.name, step.name)) {
       // Én lift, tegnet som to stykker i OpenStreetMap (Chaux Express går op

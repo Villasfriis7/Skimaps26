@@ -173,13 +173,6 @@ export default function RouteScreen({ navigation, route }) {
 
   const hardest = result ? result.hardest : null;
   const liftCount = result ? result.steps.filter((step) => step.kind === 'lift').length : 0;
-  // Har man tilladt sort, og den hurtigste vej kun bruger rød, skal det stå
-  // der - ellers ligner det, at knappen ikke virkede.
-  const hardestLevel = hardest ? skillLevels.findIndex((level) => level.allowed.includes(hardest)) : -1;
-  const easierThanAllowed =
-    result && hardest && skillIndex >= 2 && hardestLevel !== -1 && hardestLevel < skillIndex
-      ? `The fastest way has no ${skillLabel(skill, convention).toLowerCase()} ${skill === 'freeride' ? 'section' : 'piste'}.`
-      : null;
   // En rute uden lifter og pister er en gåtur - og vores gåture er lige
   // streger. Så er telefonens kort-app bedre til selve vejen.
   const walkOnly = result ? result.steps.length > 0 && result.steps.every((step) => step.kind === 'walk') : false;
@@ -357,7 +350,6 @@ export default function RouteScreen({ navigation, route }) {
               {liftCount ? ` · ${liftCount} ${liftCount === 1 ? 'lift' : 'lifts'}` : ''}
               {hardest ? ` · hardest piste: ${shortDifficulty(hardest, convention)}` : ''}
             </Text>
-            {easierThanAllowed ? <Text style={styles.routeSummaryMeta}>{easierThanAllowed}</Text> : null}
           </View>
 
           {/* Hovedhandlingen står over trinene, så man ikke skal scrolle forbi

@@ -1,4 +1,4 @@
-import { buildGraph } from './routing';
+import { buildGraph, findRoute } from './routing';
 import { buildPisteGroups } from './pisteGroups';
 import { cleanPisteName, pisteKind } from './pistes';
 import { placeCategory } from './places';
@@ -53,7 +53,46 @@ const DEMO_FRIENDS = [
   { id: 'f4', name: 'Sophie', initials: 'S', color: '#7d3c98', online: false },
 ];
 
-function demoFriends({ allPlaces, defaultLift, liftBottom }) {
+// En ven "på ski": en tredjedel nede ad en navngivet pist (ikke den,
+// demo-placeringen står på) tæt på midten af hovedliften. Stod vennen i
+// stedet midt på liften, endte ruten hen til dem med en lang gåtur.
+// `reachable(point)` svarer 'ski' (man kan køre helt derhen), 'walk' (ruten
+// slutter med et stykke til fods) eller null (ingen rute). Den nærmeste pist,
+// man kan køre hen til, vælges - ellers den nærmeste, man kan nå til fods.
+// Højst de 40 nærmeste prøves; kan ingen nås, returneres null.
+function friendOnPiste(pistes, near, avoid, reachable) {
+  const candidates = [];
+  for (const piste of pistes) {
+    if (pisteKind(piste) !== 'downhill' || piste === avoid) continue;
+    const name = cleanPisteName(piste.name);
+    if (!name || !['novice', 'easy', 'intermediate'].includes(piste.difficulty)) continue;
+    if (lineLengthMeters(piste.coordinates) < DEMO_MIN_PISTE_M) continue;
+    const point = piste.coordinates[Math.floor(piste.coordinates.length / 3)];
+    candidates.push({ meters: distanceMeters(point, near), point, name });
+  }
+  candidates.sort((a, b) => a.meters - b.meters);
+  let best = null;
+  let onFoot = null;
+  for (const candidate of candidates.slice(0, 40)) {
+    const how = reachable(candidate.point);
+    if (how === 'ski') {
+      best = candidate;
+      break;
+    }
+    if (how === 'walk' && !onFoot) onFoot = candidate;
+  }
+  // Kan ingen af dem nås, står vennen på liften i stedet (se demoFriends).
+  best = best || onFoot;
+  if (!best) return null;
+  return {
+    // "Skiing piste 6", men "Skiing Plein Sud".
+    status: /^\d/.test(best.name) ? `Skiing piste ${best.name}` : `Skiing ${best.name}`,
+    latitude: best.point.latitude,
+    longitude: best.point.longitude,
+  };
+}
+
+function demoFriends({ allPlaces, defaultLift, liftBottom, pistes, demoLocation, reachable }) {
   if (!defaultLift) return [];
   const base = liftBottom(defaultLift);
   const nudge = (point) => ({ latitude: point.latitude + 0.00017, longitude: point.longitude + 0.00029 });
@@ -64,8 +103,9 @@ function demoFriends({ allPlaces, defaultLift, liftBottom }) {
   const inVillage = byDistance(eating)[0];
   const onMountain = byDistance(eating).reverse().find((p) => distanceMeters(p, base) < 6000);
   const bar = byDistance(bars)[0] || byDistance(eating)[1];
-  // Midt på liften. Mange lifter er kun tegnet med to punkter (bund og top);
-  // så er "det midterste punkt" topstationen, og vennen skal stå halvvejs.
+  // Midt på liften - dér omkring står vennen "på ski" (eller på selve liften,
+  // hvis området ingen navngivne pister har). Mange lifter er kun tegnet med
+  // to punkter (bund og top); så er "det midterste punkt" topstationen.
   const line = defaultLift.coordinates;
   const middle =
     line.length === 2
@@ -75,9 +115,11 @@ function demoFriends({ allPlaces, defaultLift, liftBottom }) {
         }
       : { latitude: line[Math.floor(line.length / 2)].latitude, longitude: line[Math.floor(line.length / 2)].longitude };
 
+  const skiing = friendOnPiste(pistes, middle, demoLocation?.piste, reachable);
+
   const spots = [
     inVillage && { status: `At ${inVillage.name}`, ...nudge(inVillage) },
-    { status: `On the ${defaultLift.name} lift`, ...middle },
+    skiing || { status: `On the ${defaultLift.name} lift`, ...middle },
     onMountain && onMountain !== inVillage && { status: `At ${onMountain.name}`, ...nudge(onMountain) },
     bar && bar !== inVillage && { status: `Last seen at ${bar.name}`, ...nudge(bar) },
   ];
@@ -101,7 +143,7 @@ const DEMO_HARDER_M = 1000;
 const DEMO_UNNAMED_M = 500;
 
 function pickDemoLocation(pistes, near) {
-  let best = null;
+  const candidates = [];
   for (const piste of pistes) {
     if (pisteKind(piste) !== 'downhill') continue;
     const ease = DEMO_EASE.indexOf(piste.difficulty === 'novice' ? 'easy' : piste.difficulty);
@@ -112,8 +154,10 @@ function pickDemoLocation(pistes, near) {
       (near ? distanceMeters(point, near) : 0) +
       ease * DEMO_HARDER_M +
       (cleanPisteName(piste.name) ? 0 : DEMO_UNNAMED_M);
-    if (!best || score < best.score) best = { score, point, piste, index };
+    candidates.push({ score, point, piste, index });
   }
+  candidates.sort((a, b) => a.score - b.score);
+  const best = candidates[0];
   if (!best) return null;
   // Hvilken vej kigger man? Ned ad pisten: OpenStreetMap tegner pister i
   // køreretningen, så det er retningen mod pistens næste punkt.
@@ -359,12 +403,33 @@ export function buildModel(resort) {
   const sledRun =
     pisteGroups.filter((group) => group.kind === 'sled').sort((a, b) => b.meters - a.meters)[0] || null;
 
-  const friends = resort.friends || demoFriends({ allPlaces, defaultLift, liftBottom });
-
   const demoLocation = pickDemoLocation(
     pistes,
     defaultLift ? stations.find((s) => s.lift.id === defaultLift.id && s.end === 'top') : null
   );
+
+  // Vennerne findes først, når nogen spørger efter dem: at vælge en pist, man
+  // kan køre hen til, kræver rutegrafen, og den skal ikke bygges, bare fordi
+  // modellen bliver til.
+  const skiTo = (point) => {
+    if (!demoLocation) return 'ski';
+    const way = findRoute(getGraph(), demoLocation, point, {
+      skill: 'intermediate',
+      convention: resort.convention || 'europe',
+    });
+    if (!way) return null;
+    const last = way.steps[way.steps.length - 1];
+    return last && last.kind === 'walk' && last.meters >= 100 ? 'walk' : 'ski';
+  };
+  let friends = null;
+  const getFriends = () => {
+    if (!friends) {
+      friends =
+        resort.friends ||
+        demoFriends({ allPlaces, defaultLift, liftBottom, pistes, demoLocation, reachable: skiTo });
+    }
+    return friends;
+  };
 
   // Eksempelbilleder (utils/photos.js): hvert sted får et nummer, og billedet
   // vælges ud fra det. Numrene deles ud inden for hver kategori i rækkefølge
@@ -423,7 +488,9 @@ export function buildModel(resort) {
     elevations,
     toilets: resort.toilets || [],
     partners: resort.partners || [],
-    friends,
+    get friends() {
+      return getFriends();
+    },
     // Et punkt på en let pist, som appen kan vise brugeren på i en demo.
     demoLocation,
     photoNumber,
