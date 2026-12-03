@@ -265,14 +265,13 @@ const inRegion = (point, region) =>
   Math.abs(point.latitude - region.latitude) <= region.latitudeDelta / 2 &&
   Math.abs(point.longitude - region.longitude) <= region.longitudeDelta / 2;
 
-// "#1565c0" + 0.35 -> "rgba(21,101,192,0.35)". Bruges til at dæmpe alle andre
-// linjer, mens en rute vises, så ruten er det tydeligste på kortet.
-function withAlpha(hex, alpha) {
-  if (alpha >= 1) return hex;
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
-}
-const DIMMED = 0.35;
+// Mens en rute vises, dæmpes alt andet, så ruten er det tydeligste på kortet.
+// Det gøres med ÉT halvgennemsigtigt lag mellem løjpenettet og ruten - ikke
+// ved at give hver pist og lift en svagere farve. Hver gang en streg skifter
+// udseende, fjerner iOS den og tegner den igen; med flere hundrede streger på
+// én gang forsvandt hele løjpenettet, når en rute blev lukket, og kom først
+// tilbage, når kortet blev flyttet.
+const ROUTE_DIM = { terrain: 'rgba(250,252,255,0.58)', satellite: 'rgba(8,16,28,0.45)' };
 
 function pisteStyle(piste, level, convention) {
   const kind = pisteKind(piste);
@@ -1009,21 +1008,20 @@ export default function MapScreen({ navigation, route }) {
   // Lifter og pister bygges kun forfra, når zoom-niveauet skifter (tre
   // niveauer) - ikke hver gang man trykker på en filter-chip.
   const liftColor = baseMap === 'satellite' ? LIFT_COLOR_ON_SATELLITE : LIFT_COLOR;
-  const lineAlpha = activeRoute ? DIMMED : 1;
   const liftLines = useMemo(
     () =>
       lifts.map((lift) => (
         <Polyline
           key={lift.id}
           coordinates={lift.coordinates}
-          strokeColor={withAlpha(liftColor, lineAlpha)}
+          strokeColor={liftColor}
           strokeWidth={LIFT_WIDTH[level] + (baseMap === 'satellite' ? 0.5 : 0)}
           zIndex={2}
           tappable
           onPress={() => select('lift', lift)}
         />
       )),
-    [lifts, level, baseMap, liftColor, lineAlpha, select]
+    [lifts, level, baseMap, liftColor, select]
   );
 
   // Skitur-ruter (opstigning på ski) vises ikke i oversigten: i nogle områder
@@ -1041,7 +1039,7 @@ export default function MapScreen({ navigation, route }) {
           <Polyline
             key={piste.id}
             coordinates={piste.coordinates}
-            strokeColor={withAlpha(style.color, lineAlpha)}
+            strokeColor={style.color}
             strokeWidth={style.width}
             lineDashPattern={dashFor(style.dash)}
             lineCap={style.dash && ANDROID ? 'butt' : 'round'}
@@ -1052,7 +1050,7 @@ export default function MapScreen({ navigation, route }) {
           />
         );
       }),
-    [drawnPistes, styleOf, pisteGroupOf, level, lineAlpha, select]
+    [drawnPistes, styleOf, pisteGroupOf, level, select]
   );
 
   // Pile i køreretningen på pisterne, når man er zoomet ind - så man kan se,
@@ -1080,7 +1078,7 @@ export default function MapScreen({ navigation, route }) {
       <Polyline
         key={`arrow-${arrow.key}`}
         coordinates={arrow.coordinates}
-        strokeColor={withAlpha(colors.white, lineAlpha)}
+        strokeColor={colors.white}
         strokeWidth={2.5}
         lineCap="round"
         lineJoin="round"
@@ -1088,7 +1086,7 @@ export default function MapScreen({ navigation, route }) {
         tappable={false}
       />
     ));
-  }, [arrowScale, drawnPistes, elevations, viewBox, lineAlpha]);
+  }, [arrowScale, drawnPistes, elevations, viewBox]);
 
   // Sorte pister kan ikke ses på et mørkt satellitfoto, så dér får de en hvid
   // kant: den samme linje tegnet lidt bredere i hvid nedenunder.
@@ -1707,6 +1705,22 @@ export default function MapScreen({ navigation, route }) {
           {arrowLines}
           {liftLines}
           {stationCircles}
+
+          {/* Dæmper løjpenettet, mens en rute vises (se ROUTE_DIM). Nøglen
+              følger overlayEpoch ligesom ruten: på iOS ender det sidst
+              tilføjede lag øverst, så sløret skal lægges på igen, hver gang
+              stregerne nedenunder er tegnet om - og altid før ruten. */}
+          {activeRoute && (
+            <Polygon
+              key={`route-dim-${overlayEpoch}`}
+              coordinates={washCoordinates}
+              fillColor={ROUTE_DIM[baseMap] || ROUTE_DIM.terrain}
+              strokeColor="transparent"
+              strokeWidth={0}
+              tappable={false}
+              zIndex={3.5}
+            />
+          )}
           {selectedLines}
 
           {/* Aktiv rute fra rutefindingen - hvid kant under en tydelig farve.
