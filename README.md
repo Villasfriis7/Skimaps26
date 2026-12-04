@@ -195,4 +195,4 @@ net og uden telefon. De dækker den rene logik i `utils/` og `data/weather.js`: 
 OpenStreetMap/Open-Meteo med efterlignede svar (`__tests__/fixtures/`). Skærmene, kortet,
 `context/` og alt, der kræver en telefon (GPS, rigtige netværkskald), er ikke dækket.
 
-Demovideo: https://youtube.com/shorts/dreyhnMPcoo?is=fh6kMi-d8DRQtNp1
+Demovideo: https://www.youtube.com/watch?v=-zsnFiadvX0
